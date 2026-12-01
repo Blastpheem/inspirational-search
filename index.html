@@ -193,6 +193,44 @@ h1.hero em{font-style:normal;color:var(--muted)}
 .demo-banner{background:var(--navy);color:#E9EBF3;padding:12px 18px;font-size:13px;margin:0 0 20px;display:flex;gap:12px;align-items:center;font-weight:500}
 .demo-banner button{border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:600}
 
+/* ---------- design lenses ---------- */
+.lensbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.lensbar .label{margin-right:6px}
+.subbar{padding-left:14px;border-left:2px solid var(--line)}
+.lchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--cell);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;color:var(--ink)}
+.lchip i{width:8px;height:8px;border-radius:2px;background:var(--lc,var(--ink))}
+.lchip span{color:var(--muted);font-weight:700}
+.lchip:hover{border-color:var(--ink)}
+.lchip.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.lchip.on span{color:var(--faint)}
+.lchip.zero{opacity:.45}
+.seg{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--cell)}
+.seg .label{padding:0 8px}
+.seg button{border:0;background:none;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--violet);color:#fff}
+.dseg{margin:40px 0 -16px}
+.lenses{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.lens{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--ink);background:var(--paper);border:1px solid var(--line2);border-radius:5px;padding:2px 7px;line-height:1.35}
+.lens::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--lc);flex:none}
+.cols.lens-cols{grid-template-columns:repeat(var(--ncols),minmax(250px,1fr))}
+.le{border:1px solid var(--line);background:var(--cell);padding:10px 12px;margin-bottom:8px}
+.le-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.le-x{margin-left:auto;border:0;background:none;font-size:18px;line-height:1;color:var(--faint);padding:0 4px}
+.le-x:hover{color:var(--coral)}
+.le-subs,.le-add{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.le-add{margin-top:4px}
+.sq{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px;vertical-align:baseline}
+.lensbar-row{grid-template-columns:190px 1fr 30px}
+.lensbar-row small{grid-column:1/-1;color:var(--muted);font-size:11.5px;margin:-4px 0 4px 16px}
+.scroll{overflow-x:auto}
+.xmap{border-collapse:collapse;width:100%;font-size:12.5px}
+.xmap th{font-weight:600;text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.xmap thead th{font-size:11.5px;color:var(--muted);text-align:center;vertical-align:bottom;white-space:normal;min-width:84px}
+.xmap td{text-align:center;padding:7px 10px;border:1px solid var(--line2);font-weight:700;color:#fff;background:rgba(75,59,245,var(--a));font-variant-numeric:tabular-nums}
+.lens-two{margin-top:10px}
+.lens-hint{margin:-6px 0 12px}
+.lens-two h3{margin-top:34px}
+
 /* ---------- flat emblem placeholders ---------- */
 .ph{position:absolute;inset:0;background:var(--paper);overflow:hidden}
 .ph .mono{position:absolute;left:12px;top:10px;font-weight:800;font-size:19px;letter-spacing:-.04em;color:var(--ink);text-transform:lowercase;z-index:2;max-width:70%;line-height:1}
@@ -336,6 +374,8 @@ ol.howto code{background:var(--paper);border:1px solid var(--line2);border-radiu
   .stats{grid-template-columns:repeat(2,1fr)}
   .bar{grid-template-columns:110px 1fr 24px}
   .entry{grid-template-columns:84px 1fr}
+  .lensbar-row{grid-template-columns:130px 1fr 24px}
+  .toolbar input{width:100%}
   .cat-grid{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){.sun{animation:none}*{transition:none!important}}
@@ -453,6 +493,112 @@ const DEFAULT_SITES = SITE_GROUPS.flatMap(g => g.sites.map(x => ({
   domain: x.d, name: x.n, origin: x.o, focus: x.f, on: !!x.s, star: !!x.s, paywall: !!x.p, group: g.key,
 })));
 
+// ---------- design lenses: a cross-industry taxonomy for tagging each find ----------
+// Each find carries 1–3 lenses ({ c: lens key, s: subcategory }). Lenses are independent of the
+// source website, so a car interior and a sofa can both land under "Finish · textures".
+const LENSES = [
+  { key: 'id',         label: 'Industrial design',      color: '#3A3E4B', subs: ['Form language', 'Silhouettes', 'Proportions', 'Ergonomics', 'Detailing'] },
+  { key: 'color',      label: 'Color',                  color: '#F2564B', subs: ['Palettes', 'Color blocking', 'Accent colors', 'Gradients'] },
+  { key: 'material',   label: 'Material',               color: '#D9824E', subs: ['Plastics', 'Metals', 'Textiles', 'Composites', 'Sustainable materials'] },
+  { key: 'finish',     label: 'Finish',                 color: '#9C8F7A', subs: ['Matte', 'Gloss', 'Coatings', 'Textures', 'Translucent finishes'] },
+  { key: 'tech',       label: 'Technology',             color: '#4B3BF5', subs: ['Emerging technologies', 'Mechanisms', 'Sensors', 'Manufacturing'] },
+  { key: 'lighting',   label: 'Lighting',               color: '#E2A93A', subs: ['LEDs', 'Ambient lighting', 'Light diffusion', 'Illuminated interfaces'] },
+  { key: 'ux',         label: 'UX / UI',                color: '#7B6CF0', subs: ['Physical controls', 'Displays', 'Interactions', 'Feedback'] },
+  { key: 'trends',     label: 'Consumer trends',        color: '#A54B6E', subs: ['Lifestyle', 'Behaviors', 'Premiumization', 'Sustainability'] },
+  { key: 'pinnov',     label: 'Product innovation',     color: '#2F3557', subs: ['New concepts', 'Unique features', 'Cross-category innovations'] },
+  { key: 'interior',   label: 'Interior & environment', color: '#6E86A8', subs: ['Home aesthetics', 'Furniture', 'Storage', 'Spatial integration'] },
+  { key: 'brand',      label: 'Brand & identity',       color: '#F28C7E', subs: ['Design DNA', 'Visual identity', 'Perceived quality'] },
+  { key: 'research',   label: 'Design research',        color: '#5A6072', subs: ['Trend reports', 'Consumer insights', 'Design awards'] },
+];
+const LENS = Object.fromEntries(LENSES.map(l => [l.key, l]));
+// Keyword rules, used when a find has no AI-assigned lenses (RSS searches, older results).
+const LENS_RULES = [
+  ['id', 'Form language', /form language|sculpt|organic form|geometric|monolith|faceted|minimalis/],
+  ['id', 'Silhouettes', /silhouette|profile|outline/],
+  ['id', 'Proportions', /proportion|compact|slim|low-slung|oversized/],
+  ['id', 'Ergonomics', /ergonom|\bgrip|handheld|comfort|wearable|posture/],
+  ['id', 'Detailing', /detail|chamfer|seam|joint|joinery|parting line|fastener|knurl/],
+  ['color', 'Palettes', /palette|colou?r of the year|colou?r trend|\bhues?\b/],
+  ['color', 'Color blocking', /colou?r[- ]block|two-tone|duotone|tri-tone/],
+  ['color', 'Accent colors', /accent colou?r|pop of colou?r|signature colou?r/],
+  ['color', 'Gradients', /gradient|ombr|iridescen/],
+  ['material', 'Plastics', /plastic|polymer|resin|acrylic|polycarbonate|nylon|\babs\b|\btpu\b|silicone|bioplastic/],
+  ['material', 'Metals', /metal|alumin|steel|titanium|brass|copper|magnesium|chrome/],
+  ['material', 'Textiles', /textile|fabric|\bknit|woven|felt|wool|leather|upholster|rope/],
+  ['material', 'Composites', /composite|carbon fib|fiberglass|fibreglass|laminate|terrazzo|biochar/],
+  ['material', 'Sustainable materials', /recycl|bio-?based|biomaterial|mycelium|fung|compostable|biodegradable|upcycl|waste|cork|bamboo|hemp|algae|cellulose/],
+  ['finish', 'Matte', /\bmatte?\b|satin|soft-touch/],
+  ['finish', 'Gloss', /gloss|lacquer|polished|piano black|high-shine/],
+  ['finish', 'Coatings', /coating|anodi[sz]|\bpvd\b|plating|glaze|film\b/],
+  ['finish', 'Textures', /textur|tactile|\bgrain|emboss|deboss|ribbed|fleck|speckl/],
+  ['finish', 'Translucent finishes', /translucen|transparen|frosted|see-through|glass bubble/],
+  ['tech', 'Emerging technologies', /\bai\b|artificial intelligence|robot|3d[- ]print|smart |battery|batteries|solar|\bvr\b|bacteria|microb|biofabricat/],
+  ['tech', 'Mechanisms', /mechanism|hinge|folding|foldable|modular|magnetic|snap between|multistable/],
+  ['tech', 'Sensors', /sensor|lidar|haptic|biometric/],
+  ['tech', 'Manufacturing', /manufactur|injection mou?ld|\bcnc\b|casting|mou?lding|extru|mass production|thermoform|rotational|production process/],
+  ['lighting', 'LEDs', /\bleds?\b|light-emitting/],
+  ['lighting', 'Ambient lighting', /ambient|lamp|lighting|lampshade/],
+  ['lighting', 'Light diffusion', /diffus|glow|luminous|photoluminescent|backlit/],
+  ['lighting', 'Illuminated interfaces', /illuminated|light ring|light bar|hidden.till.lit/],
+  ['ux', 'Physical controls', /button|knob|\bdial\b|switch|slider|toggle/],
+  ['ux', 'Displays', /display|screen|oled|touchscreen|\bhud\b/],
+  ['ux', 'Interactions', /interaction|gesture|interface|\bux\b|\bui\b|voice control/],
+  ['ux', 'Feedback', /haptic|feedback|vibration|sound design/],
+  ['trends', 'Lifestyle', /lifestyle|home office|outdoor|travel|wellness|wellbeing/],
+  ['trends', 'Behaviors', /behaviou?r|habit|gen z|millennial|consumers? (are|want|prefer)/],
+  ['trends', 'Premiumization', /premium|luxury|high-end|bespoke|collectible/],
+  ['trends', 'Sustainability', /sustainab|circular|low[- ]carbon|carbon-negative|repairab|plastic-free|eco-friendly/],
+  ['pinnov', 'New concepts', /concept|prototype|speculative|graduate|student/],
+  ['pinnov', 'Unique features', /first-ever|world's first|unique|patent|unlike any/],
+  ['pinnov', 'Cross-category innovations', /inspired by|borrow|crossover|repurpos|turns? .{0,30} into|becomes?\b/],
+  ['interior', 'Home aesthetics', /interior|living room|kitchen|bathroom|decor|homeware/],
+  ['interior', 'Furniture', /furniture|chair|table|sofa|stool|shelf|bench|seating|armchair/],
+  ['interior', 'Storage', /storage|cabinet|shelving|organi[sz]er|drawer/],
+  ['interior', 'Spatial integration', /architect|built-in|spatial|installation|pavilion|floor tile|facade/],
+  ['brand', 'Design DNA', /design language|\bdna\b|signature|heritage|iconic/],
+  ['brand', 'Visual identity', /identity|branding|logo|graphic|packaging|signage/],
+  ['brand', 'Perceived quality', /perceived quality|craftsmanship|precision|refined|premium feel/],
+  ['research', 'Trend reports', /trend|forecast|report|roundup|top 10|best of/],
+  ['research', 'Consumer insights', /insight|survey|\bstudy\b|researchers?/],
+  ['research', 'Design awards', /award|red dot|if design|good design|winner|longlist|shortlist|prize/],
+];
+function tagLenses(item) {
+  const text = `${item.title} ${item.summary || ''} ${(item.tags || []).join(' ')} ${item.why || ''}`.toLowerCase();
+  const hits = LENS_RULES.map(([c, s, re]) => ({ c, s, n: (text.match(new RegExp(re.source, 'g')) || []).length })).filter(h => h.n);
+  hits.sort((a, b) => b.n - a.n);
+  const out = [];
+  for (const h of hits) { if (!out.some(o => o.c === h.c)) out.push({ c: h.c, s: h.s }); if (out.length === 3) break; }
+  return out;
+}
+// Normalise lenses from AI output ({category, sub} with labels) or stored form ({c, s}).
+function normLenses(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const x of list) {
+    const cat = String(x?.c || x?.category || '').toLowerCase().trim();
+    const l = LENS[cat] || LENSES.find(L => L.label.toLowerCase() === cat || L.label.toLowerCase().replace(/[^a-z]/g, '') === cat.replace(/[^a-z]/g, ''));
+    if (!l || out.some(o => o.c === l.key)) continue;
+    const sub = String(x?.s || x?.sub || '').toLowerCase().trim();
+    out.push({ c: l.key, s: l.subs.find(s => s.toLowerCase() === sub) || '' });
+  }
+  return out.slice(0, 4);
+}
+const lensesOf = item => state.board?.lenses?.[item.id] || item.lenses || [];
+const primaryLens = item => state.board?.lensPrimary?.[item.id] || lensesOf(item)[0]?.c || 'none';
+// Which discipline a source belongs to — powers the cross-industry map.
+const DISCIPLINES = [
+  { key: 'id', label: 'Industrial & product' }, { key: 'cmf', label: 'CMF' },
+  { key: 'auto', label: 'Automotive' }, { key: 'interior', label: 'Interior & architecture' }, { key: 'other', label: 'Other' },
+];
+function disciplineOf(source) {
+  const host = String(source || '').toLowerCase();
+  const s = DEFAULT_SITES.find(x => { const d = x.domain.split('/')[0]; return host === d || host.endsWith('.' + d); });
+  return s ? s.group : 'other';
+}
+function lensChips(item, max = 3) {
+  return lensesOf(item).slice(0, max).map(l => `<span class="lens" style="--lc:${LENS[l.c].color}">${esc(LENS[l.c].label)}${l.s ? ' · ' + esc(l.s) : ''}</span>`).join('');
+}
+
 const EXAMPLES = [
   'Bio-based materials and soft-touch finishes for portable audio',
   'Translucent and frosted plastics in small kitchen appliances',
@@ -547,7 +693,8 @@ const state = {
   run: null,          // current results object
   board: null,        // { runId, placement:{id:cat}, selected:[ids], notes:{id:text}, dashTitle }
   boardSha: null,
-  filter: { text: '', source: '' },
+  filter: { text: '', source: '', lens: '', sub: '' },
+  groupBy: store.get('groupBy', 'type'),
   recent: null,
   searching: null,    // { runId, started, step, error, runUrl }
   openItem: null,
@@ -606,15 +753,17 @@ async function writeJson(path, data, sha, message) {
 
 // ---------- persistence of the board (local always, GitHub when connected) ----------
 function newBoard(run) {
-  return { runId: run.id, placement: {}, selected: [], notes: {}, dashTitle: run.query, updatedAt: new Date().toISOString() };
+  return { runId: run.id, placement: {}, selected: [], notes: {}, lenses: {}, lensPrimary: {}, dashTitle: run.query, dashGroup: 'type', updatedAt: new Date().toISOString() };
 }
+function upgradeBoard(b) { b.lenses = b.lenses || {}; b.lensPrimary = b.lensPrimary || {}; b.dashGroup = b.dashGroup || 'type'; return b; }
 async function loadBoard(run) {
-  state.board = store.get('board:' + run.id, null) || newBoard(run);
+  state.board = upgradeBoard(store.get('board:' + run.id, null) || newBoard(run));
   state.boardSha = null;
   if (connected() && !run.demo) {
     try {
       const r = await readJson(`boards/${run.id}.json`);
       if (r) { state.board = r.data; state.boardSha = r.sha; }
+      upgradeBoard(state.board);
     } catch (e) { console.warn(e); }
   }
 }
@@ -698,10 +847,15 @@ Classify each item with exactly one category:
 - "innovation": new technology, research, prototypes, processes
 - "visual": visual inspiration — installations, exhibitions, campaigns, concepts
 
+Also tag each item with 1-3 design lenses, so inspiration from any industry (automotive, architecture, furniture, electronics) can be applied to consumer product development. Use only these lenses and subcategories:
+${LENSES.map(l => `- ${l.label}: ${l.subs.join(', ')}`).join('\n')}
+
 Reply with ONLY a JSON array, no other text. Each object:
 {"title": string, "url": string (the exact page URL), "source": domain, "date": "YYYY-MM-DD" or "",
  "category": one of the five above, "summary": 1-2 sentences in your own words,
- "tags": 3-6 short keywords, "why": one short line on why it matters for the brief}`;
+ "tags": 3-6 short keywords,
+ "lenses": [{"category": lens name, "sub": subcategory}] (1-3, most relevant first),
+ "why": one short line on how this could transfer to consumer product design}`;
 }
 function claudeHeaders() {
   return { 'x-api-key': sessionKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' };
@@ -746,6 +900,7 @@ function cleanAiItem(i) {
     category: CAT[i.category] ? i.category : 'article',
     summary: String(i.summary || ''), tags: Array.isArray(i.tags) ? i.tags.map(String).slice(0, 6) : [],
     why: String(i.why || ''), image: '', origin: 'ai',
+    lenses: normLenses(i.lenses),
   };
 }
 // ---------- ChatGPT (OpenAI Responses API with web search) ----------
@@ -899,7 +1054,8 @@ async function poll(runId) {
 }
 async function openRun(run) {
   state.run = run;
-  state.filter = { text: '', source: '' };
+  state.filter = { text: '', source: '', lens: '', sub: '' };
+  run.items.forEach(i => { i.lenses = normLenses(i.lenses); if (!i.lenses.length) i.lenses = tagLenses(i); });
   await loadBoard(run);
   store.set('lastRun', run.demo ? 'demo' : run.id);
   state.view = 'board'; render(); window.scrollTo(0, 0);
@@ -1046,10 +1202,11 @@ function viewProgress() {
 }
 
 function visibleItems() {
-  const t = state.filter.text.toLowerCase();
+  const t = state.filter.text.toLowerCase(), f = state.filter;
   return state.run.items.filter(i =>
-    (!state.filter.source || i.source === state.filter.source) &&
-    (!t || `${i.title} ${i.summary} ${(i.tags || []).join(' ')}`.toLowerCase().includes(t)));
+    (!f.source || i.source === f.source) &&
+    (!f.lens || lensesOf(i).some(l => l.c === f.lens && (!f.sub || l.s === f.sub))) &&
+    (!t || `${i.title} ${i.summary} ${(i.tags || []).join(' ')} ${lensesOf(i).map(l => LENS[l.c].label + ' ' + l.s).join(' ')}`.toLowerCase().includes(t)));
 }
 
 function viewBoard() {
@@ -1057,6 +1214,13 @@ function viewBoard() {
   const items = visibleItems();
   const sources = [...new Set(run.items.map(i => i.source))].sort();
   const nSel = state.board.selected.length;
+  const f = state.filter;
+  const lensCount = k => run.items.filter(i => lensesOf(i).some(l => l.c === k)).length;
+  const byLens = state.groupBy === 'lens';
+  const columns = byLens
+    ? [...LENSES.map(l => ({ key: l.key, label: l.label, hint: l.subs.join(' · '), color: l.color, list: items.filter(i => primaryLens(i) === l.key) })),
+       { key: 'none', label: 'Untagged', hint: 'Drag onto a lens to tag', color: '#A4A9B7', list: items.filter(i => primaryLens(i) === 'none') }].filter(c => c.key !== 'none' || c.list.length)
+    : CATS.map(c => ({ key: c.key, label: c.label, hint: c.hint, color: `var(--${c.key})`, list: items.filter(i => catOf(i) === c.key) }));
   return `<div>
     ${run.demo ? `<div class="demo-banner">This is a sample board. Connect GitHub to run your own searches. <button id="openSettings2">Connect</button></div>` : ''}
     <div class="board-head">
@@ -1064,21 +1228,29 @@ function viewBoard() {
       <h1>${esc(run.query)}</h1>
       <div class="meta">${fmtDate(run.createdAt?.slice(0,10))} · ${run.sites.length} websites · ${run.mode === 'ai' ? `AI-driven search${run.provider ? ' (' + esc(run.provider) + ')' : ''}` : run.mode === 'sample' ? 'sample data' : 'RSS feeds'}</div></div>
     </div>
+    <div class="lensbar">
+      <span class="label">design lenses</span>
+      <button class="lchip ${!f.lens ? 'on' : ''}" data-lens="">all</button>
+      ${LENSES.map(l => { const n = lensCount(l.key); return `<button class="lchip ${f.lens === l.key ? 'on' : ''} ${n ? '' : 'zero'}" data-lens="${l.key}" style="--lc:${l.color}"><i></i>${esc(l.label)}<span>${n}</span></button>`; }).join('')}
+    </div>
+    ${f.lens ? `<div class="lensbar subbar"><span class="label">${esc(LENS[f.lens].label)}</span>
+      <button class="lchip ${!f.sub ? 'on' : ''}" data-sub="">all</button>
+      ${LENS[f.lens].subs.map(sb => `<button class="lchip ${f.sub === sb ? 'on' : ''}" data-sub="${esc(sb)}" style="--lc:${LENS[f.lens].color}">${esc(sb)}<span>${run.items.filter(i => lensesOf(i).some(l => l.c === f.lens && l.s === sb)).length}</span></button>`).join('')}</div>` : ''}
     <div class="toolbar">
-      <input id="fText" placeholder="Filter cards…" value="${esc(state.filter.text)}">
-      <select id="fSource"><option value="">All sources</option>${sources.map(s => `<option ${s === state.filter.source ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+      <div class="seg" role="group" aria-label="Group columns by"><span class="label">columns</span>
+        <button class="${byLens ? '' : 'on'}" data-group="type">content type</button><button class="${byLens ? 'on' : ''}" data-group="lens">design lens</button></div>
+      <input id="fText" placeholder="Filter cards…" value="${esc(f.text)}">
+      <select id="fSource"><option value="">All sources</option>${sources.map(s => `<option ${s === f.source ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
       <div class="sel"><span class="meta" style="margin:0">${nSel} selected</span>
         <button class="btn ghost sm" id="selVisible">Select all shown</button>
         ${nSel ? `<button class="btn ghost sm" id="selClear">Clear</button>` : ''}
         <button class="btn sm" id="toDash" ${nSel ? '' : 'disabled'}>Build dashboard →</button></div>
     </div>
-    <div class="cols">${CATS.map(c => {
-      const list = items.filter(i => catOf(i) === c.key);
-      return `<section class="col" data-col="${c.key}">
-        <div class="col-head"><span class="sw" style="background:var(--${c.key})"></span><b>${c.label}</b><span>${list.length}</span><p>${c.hint}</p></div>
-        <div class="cards">${list.map(cardHtml).join('') || '<div class="empty-col">Drag cards here</div>'}</div>
-      </section>`;
-    }).join('')}</div>
+    ${byLens ? '<p class="meta lens-hint">Each card sits under its primary lens; the chips above count every lens a find is tagged with. Drag a card to re-file it, or open it to edit its lenses.</p>' : ''}
+    <div class="cols ${byLens ? 'lens-cols' : ''}" style="--ncols:${columns.length}">${columns.map(c => `<section class="col" data-col="${c.key}">
+        <div class="col-head"><span class="sw" style="background:${c.color}"></span><b>${esc(c.label)}</b><span>${c.list.length}</span><p>${esc(c.hint)}</p></div>
+        <div class="cards">${c.list.map(cardHtml).join('') || '<div class="empty-col">Drag cards here</div>'}</div>
+      </section>`).join('')}</div>
     ${run.notes?.length ? `<details class="log"><summary>Search log (${run.notes.length})</summary><ul>${run.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
   </div>`;
 }
@@ -1086,7 +1258,8 @@ function cardHtml(i) {
   return `<article class="card ${isSel(i.id) ? 'sel' : ''}" draggable="true" data-card="${esc(i.id)}">
     <div class="thumb">${thumbHtml(i)}<button class="tick" data-tick="${esc(i.id)}" title="Select for dashboard"></button></div>
     <div class="body"><div class="src"><span>${esc(i.source)}</span>${i.date ? `<span>· ${fmtDate(i.date)}</span>` : ''}</div>
-    <div class="t">${esc(i.title)}</div></div>
+    <div class="t">${esc(i.title)}</div>
+    ${lensesOf(i).length ? `<div class="lenses">${lensChips(i, 2)}</div>` : ''}</div>
   </article>`;
 }
 
@@ -1098,6 +1271,19 @@ function viewDashboard() {
   const sources = Object.entries(items.reduce((m, i) => (m[i.source] = (m[i.source] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);
   const tags = Object.entries(items.flatMap(i => i.tags || []).reduce((m, t) => { const k = t.toLowerCase(); m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 30);
   const maxTag = tags[0]?.[1] || 1, maxSrc = sources[0]?.[1] || 1;
+  const lensRows = LENSES.map(l => {
+    const its = items.filter(i => lensesOf(i).some(x => x.c === l.key));
+    const subs = Object.entries(its.reduce((m, i) => { const s = lensesOf(i).find(x => x.c === l.key)?.s; if (s) m[s] = (m[s] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+    const byDisc = Object.fromEntries(DISCIPLINES.map(d => [d.key, its.filter(i => disciplineOf(i.source) === d.key).length]));
+    return { ...l, items: its, subs, byDisc };
+  }).filter(r => r.items.length);
+  const maxLens = Math.max(1, ...lensRows.map(r => r.items.length));
+  const discUsed = DISCIPLINES.filter(d => lensRows.some(r => r.byDisc[d.key]));
+  const maxCell = Math.max(1, ...lensRows.flatMap(r => discUsed.map(d => r.byDisc[d.key])));
+  const groupByLens = state.board.dashGroup === 'lens';
+  const sections = groupByLens
+    ? lensRows.map(r => ({ key: r.key, label: r.label, color: r.color, items: r.items }))
+    : byCat.filter(c => c.items.length).map(c => ({ key: c.key, label: c.label, color: `var(--${c.key})`, items: c.items }));
   return `<div class="dash">
     <div class="dash-head">
       <div><span class="label">Landscape survey · ${fmtDate(new Date().toISOString().slice(0,10))}</span>
@@ -1115,14 +1301,28 @@ function viewDashboard() {
       ${byCat.map(c => `<div class="stat"><div class="n">${c.items.length}</div><div class="l"><i style="width:8px;height:8px;border-radius:2px;background:var(--${c.key});display:inline-block"></i>${c.label}</div></div>`).join('')}
     </div>
 
+    <div class="two lens-two">
+      <div><h3>Design lenses<span class="count">${lensRows.length} of ${LENSES.length} in play</span></h3>
+        <div class="bars">${lensRows.map(r => `<div class="bar lensbar-row"><span><i class="sq" style="background:${r.color}"></i>${esc(r.label)}</span><span class="track"><span class="fill" style="display:block;width:${100 * r.items.length / maxLens}%;background:${r.color}"></span></span><span class="v">${r.items.length}</span>
+          ${r.subs.length ? `<small>${r.subs.map(([sb, n]) => `${esc(sb)} ${n}`).join(' · ')}</small>` : ''}</div>`).join('') || '<span class="meta">No lenses tagged yet.</span>'}</div></div>
+      <div><h3>Cross-industry map</h3>
+        <p class="meta" style="margin:-6px 0 12px">Which fields your selected finds come from, per design lens.</p>
+        ${lensRows.length ? `<div class="scroll"><table class="xmap"><thead><tr><th></th>${discUsed.map(d => `<th>${esc(d.label)}</th>`).join('')}</tr></thead>
+        <tbody>${lensRows.map(r => `<tr><th><i class="sq" style="background:${r.color}"></i>${esc(r.label)}</th>${discUsed.map(d => { const n = r.byDisc[d.key]; return `<td style="--a:${n ? .15 + .85 * n / maxCell : 0}">${n || ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+      </div>
+    </div>
+
     <h3>Moodboard</h3>
     <div class="mood">${items.map(i => `<figure data-card="${esc(i.id)}"><span class="catbar" style="background:var(--${catOf(i)})"></span>${thumbHtml(i)}<figcaption><b>${esc(i.title)}</b><span>${esc(i.source)}</span></figcaption></figure>`).join('')}</div>
 
-    ${byCat.filter(c => c.items.length).map(c => `
-      <h3><span class="chip"><i style="background:var(--${c.key})"></i></span>${c.label}<span class="count">${c.items.length}</span></h3>
+    <div class="seg dseg" role="group" aria-label="Group sections by"><span class="label">group finds by</span>
+      <button class="${groupByLens ? '' : 'on'}" data-dgroup="type">content type</button><button class="${groupByLens ? 'on' : ''}" data-dgroup="lens">design lens</button></div>
+    ${sections.map(c => `
+      <h3><span class="chip"><i style="background:${c.color}"></i></span>${esc(c.label)}<span class="count">${c.items.length}</span></h3>
       <div class="cat-grid">${c.items.map(i => `<div class="entry">
         <div class="thumb">${thumbHtml(i)}</div>
         <div><b>${esc(i.title)}</b><p>${esc(i.summary)}</p>
+        <div class="lenses">${lensChips(i, 3)}</div>
         ${state.board.notes[i.id] ? `<div class="note">${esc(state.board.notes[i.id])}</div>` : ''}
         <a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">${esc(i.source)}${i.date ? ' · ' + fmtDate(i.date) : ''} ↗</a></div>
       </div>`).join('')}</div>`).join('')}
@@ -1150,9 +1350,32 @@ function drawerHtml(i) {
         <button class="btn ghost sm" id="dSel">${isSel(i.id) ? '✓ Selected' : 'Select for dashboard'}</button>
         <select id="dCat">${CATS.map(c => `<option value="${c.key}" ${catOf(i) === c.key ? 'selected' : ''}>Move to: ${c.label}</option>`).join('')}</select>
       </div>
+      <div class="field"><span class="label">design lenses</span><div id="lensEdit">${lensEditorHtml(i)}</div></div>
       <div class="field"><span class="label">Your notes</span><textarea id="dNote" placeholder="Why this matters, what to borrow, questions…">${esc(state.board.notes[i.id] || '')}</textarea></div>
     </div>
   </aside>`;
+}
+function lensEditorHtml(i) {
+  const cur = lensesOf(i);
+  const on = cur.map(x => { const l = LENS[x.c]; return `<div class="le">
+      <div class="le-head"><span class="lens" style="--lc:${l.color}">${esc(l.label)}</span>${primaryLens(i) === x.c ? '<span class="label">primary</span>' : `<button class="linkbtn" data-lprim="${l.key}">make primary</button>`}<button class="le-x" data-ldel="${l.key}" title="Remove lens" aria-label="Remove ${esc(l.label)}">×</button></div>
+      <div class="le-subs">${l.subs.map(sb => `<button class="lchip ${x.s === sb ? 'on' : ''}" data-lsub="${l.key}|${esc(sb)}" style="--lc:${l.color}">${esc(sb)}</button>`).join('')}</div></div>`; }).join('');
+  const off = LENSES.filter(l => !cur.some(x => x.c === l.key));
+  return `${on || '<p class="meta" style="margin:0 0 8px">No lenses yet.</p>'}
+    <div class="le-add"><span class="label">add</span>${off.map(l => `<button class="lchip" data-ladd="${l.key}" style="--lc:${l.color}"><i></i>${esc(l.label)}</button>`).join('')}</div>`;
+}
+function setLenses(id, list) {
+  state.board.lenses[id] = list;
+  if (!list.some(l => l.c === state.board.lensPrimary[id])) delete state.board.lensPrimary[id];
+  saveBoard();
+}
+function bindLensEditor(id) {
+  const box = $('#lensEdit'), item = state.run.items.find(x => x.id === id);
+  const redraw = () => { box.innerHTML = lensEditorHtml(item); bindLensEditor(id); };
+  box.querySelectorAll('[data-ladd]').forEach(b => b.onclick = () => { setLenses(id, [...lensesOf(item), { c: b.dataset.ladd, s: '' }]); redraw(); });
+  box.querySelectorAll('[data-ldel]').forEach(b => b.onclick = () => { setLenses(id, lensesOf(item).filter(l => l.c !== b.dataset.ldel)); redraw(); });
+  box.querySelectorAll('[data-lsub]').forEach(b => b.onclick = () => { const [c, sb] = b.dataset.lsub.split('|'); setLenses(id, lensesOf(item).map(l => l.c === c ? { c, s: l.s === sb ? '' : sb } : l)); redraw(); });
+  box.querySelectorAll('[data-lprim]').forEach(b => b.onclick = () => { state.board.lensPrimary[id] = b.dataset.lprim; saveBoard(); redraw(); });
 }
 function openDrawer(id) {
   const i = state.run.items.find(x => x.id === id); if (!i) return;
@@ -1162,6 +1385,7 @@ function openDrawer(id) {
   $('#scrim').onclick = close; $('#closeDrawer').onclick = close;
   $('#dSel').onclick = () => { toggleSel(id); $('#dSel').textContent = isSel(id) ? '✓ Selected' : 'Select for dashboard'; };
   $('#dCat').onchange = e => { state.board.placement[id] = e.target.value; saveBoard(); };
+  bindLensEditor(id);
   $('#dNote').oninput = e => { const v = e.target.value; v ? state.board.notes[id] = v : delete state.board.notes[id]; saveBoard(); };
 }
 
@@ -1304,6 +1528,10 @@ function bind() {
   const fText = $('#fText');
   if (fText) fText.oninput = debounce(e => { state.filter.text = e.target.value; render(); const f = $('#fText'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }, 200);
   if ($('#fSource')) $('#fSource').onchange = e => { state.filter.source = e.target.value; render(); };
+  app.querySelectorAll('[data-lens]').forEach(b => b.onclick = () => { state.filter.lens = state.filter.lens === b.dataset.lens ? '' : b.dataset.lens; state.filter.sub = ''; render(); });
+  app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { state.filter.sub = b.dataset.sub; render(); });
+  app.querySelectorAll('[data-group]').forEach(b => b.onclick = () => { state.groupBy = b.dataset.group; store.set('groupBy', state.groupBy); render(); });
+  app.querySelectorAll('[data-dgroup]').forEach(b => b.onclick = () => { state.board.dashGroup = b.dataset.dgroup; saveBoard(); render(); });
   if ($('#selVisible')) $('#selVisible').onclick = () => { visibleItems().forEach(i => { if (!isSel(i.id)) state.board.selected.push(i.id); }); saveBoard(); render(); };
   if ($('#selClear')) $('#selClear').onclick = () => { state.board.selected = []; saveBoard(); render(); };
   if ($('#toDash')) $('#toDash').onclick = () => { state.view = 'dashboard'; render(); window.scrollTo(0, 0); };
@@ -1321,7 +1549,14 @@ function bind() {
     col.ondrop = e => {
       e.preventDefault(); col.classList.remove('over');
       const id = e.dataTransfer.getData('text/plain');
-      if (id) { state.board.placement[id] = col.dataset.col; saveBoard(); render(); }
+      if (!id) return;
+      if (state.groupBy === 'lens') {
+        const key = col.dataset.col, item = state.run.items.find(x => x.id === id);
+        if (key === 'none' || !item) return;
+        if (!lensesOf(item).some(l => l.c === key)) setLenses(id, [{ c: key, s: '' }, ...lensesOf(item)]);
+        state.board.lensPrimary[id] = key;
+      } else state.board.placement[id] = col.dataset.col;
+      saveBoard(); render();
     };
   });
 
@@ -1330,7 +1565,8 @@ function bind() {
   if (dt) { const fit = () => { dt.style.height = 'auto'; dt.style.height = dt.scrollHeight + 'px'; }; fit(); dt.oninput = e => { state.board.dashTitle = e.target.value; fit(); saveBoard(); }; }
   if ($('#printDash')) $('#printDash').onclick = () => window.print();
   if ($('#exportJson')) $('#exportJson').onclick = () => {
-    const items = state.run.items.filter(i => isSel(i.id)).map(i => ({ ...i, category: catOf(i), note: state.board.notes[i.id] || '' }));
+    const items = state.run.items.filter(i => isSel(i.id)).map(i => ({ ...i, category: catOf(i), note: state.board.notes[i.id] || '',
+      lenses: lensesOf(i).map(l => ({ lens: LENS[l.c].label, subcategory: l.s })), sourceField: (DISCIPLINES.find(d => d.key === disciplineOf(i.source)) || {}).label }));
     const blob = new Blob([JSON.stringify({ title: state.board.dashTitle, brief: state.run.query, exportedAt: new Date().toISOString(), items }, null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `landscape-${state.run.id}.json` }); a.click();
   };
