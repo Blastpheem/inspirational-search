@@ -112,6 +112,10 @@ h1.hero em{font-style:normal;color:var(--muted)}
 .group-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
 .group-head h3{font-weight:800;font-size:22px;letter-spacing:-.035em;margin:0;text-transform:lowercase}
 .group-head p{flex-basis:100%;margin:0;color:var(--muted);font-size:13px}
+.gh-right{margin-left:auto;display:inline-flex;align-items:center;gap:10px}
+.newsbtn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--cell);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;color:var(--ink);text-transform:lowercase}
+.newsbtn i{width:7px;height:7px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 3px rgba(242,86,75,.18)}
+.newsbtn:hover{border-color:var(--ink);background:var(--raise)}
 .sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
 .site{position:relative;display:flex;flex-direction:column;gap:1px;text-align:left;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--cell);padding:14px 16px 14px 42px;transition:background .15s}
 .site:hover{background:var(--raise)}
@@ -1582,6 +1586,46 @@ async function fetchSiteLatest(site) {
   if (!r.ok) return [];
   return parseFeedXml(await r.text(), r.headers.get('X-Feed-Url') || 'https://' + site);
 }
+// ---------- Recent news: the newest article from every site in one category ----------
+async function recentNews(groupKey) {
+  if (!helperOn()) { toast('Recent news needs the app helper, which isn\'t reachable right now.', 4500); return; }
+  const group = [...SITE_GROUPS, { key: 'custom', title: 'Added by you' }].find(g => g.key === groupKey);
+  const sites = allSites().filter(s => s.group === groupKey).map(s => s.domain);
+  if (!sites.length) return;
+  const runId = makeRunId(), title = `Recent news · ${group.title}`;
+  state.searching = { runId, query: title, started: Date.now(), step: 1, local: true, news: true, done: 0, total: sites.length, error: null };
+  state.view = 'search'; render(); window.scrollTo(0, 0);
+  clearInterval(ticker); ticker = setInterval(() => { if (state.searching?.runId === runId && state.view === 'search' && !$('#layer').innerHTML) render(); }, 1000);
+  const notes = [], items = [];
+  await poolRun(sites, 5, async site => {
+    try {
+      const posts = await fetchSiteLatest(site);
+      if (!posts.length) { notes.push(`${site}: no readable feed.`); return; }
+      // Newest by date when the feed has dates, otherwise the feed's first item.
+      const newest = posts.filter(p => p.date).sort((a, b) => b.date.localeCompare(a.date))[0] || posts[0];
+      let host = ''; try { host = normDomain(new URL(newest.url).hostname); } catch {}
+      const body = newest.body || '';
+      const it = { id: hashNum(newest.url).toString(16) + hashNum(newest.title).toString(16).slice(0, 4), title: newest.title, url: newest.url, source: host || site, date: newest.date,
+        category: guessType(`${newest.title} ${(newest.tags || []).join(' ')} ${body.slice(0, 400)}`), summary: body.length > 260 ? body.slice(0, 257).replace(/\s+\S*$/, '') + '…' : body,
+        tags: newest.tags || [], image: safeUrl(newest.image), origin: 'news' };
+      it.lenses = tagLenses(it);
+      items.push(it);
+      notes.push(`${site}: newest post${newest.date ? ' from ' + fmtDate(newest.date) : ''}.`);
+    } catch (e) { notes.push(`${site}: ${e.message}`); }
+    finally { if (state.searching?.runId === runId) state.searching.done++; }
+  });
+  clearInterval(ticker);
+  if (state.searching?.runId !== runId) return;
+  if (!items.length) { state.searching.error = 'None of the sites in this category returned a readable feed right now.'; render(); return; }
+  items.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const run = { id: runId, query: title, sites, createdAt: new Date().toISOString(), status: 'ok', mode: 'news', group: groupKey, notes, items };
+  await saveRunLocal(run);
+  state.searching = null;
+  await openRun(run);
+  refreshLocalList();
+  fetchPhotos(run);
+}
+
 async function rssSearchLocal(query, sites) {
   const runId = makeRunId();
   state.searching = { runId, query, started: Date.now(), step: 1, local: true, done: 0, total: sites.length, error: null };
@@ -1761,13 +1805,14 @@ function viewSearch() {
     ${suggestBanner()}
     <div class="section-head"><h2>Where to look</h2>
       <span class="label">${sites.filter(s => s.on).length} of ${sites.length} selected</span>
-      <span class="links"><button data-all="star">★ Starred</button><button data-all="1">All</button><button data-all="0">None</button></span></div>
+      <span class="links gh-right"><button data-all="star">★ Starred</button><button data-all="1">All</button><button data-all="0">None</button></span></div>
     ${[...SITE_GROUPS, { key: 'custom', title: 'Added by you', blurb: 'Your own sources. Saved to your data repo when connected.' }].map(g => {
       const list = sites.filter(s => s.group === g.key);
       if (!list.length) return '';
       return `<section class="group">
         <div class="group-head"><h3>${esc(g.title)}</h3><span class="meta">${list.filter(s => s.on).length} of ${list.length}</span>
-          <span class="links"><button data-gall="${g.key}" data-v="1">All</button><button data-gall="${g.key}" data-v="0">None</button></span>
+          <span class="gh-right"><button class="newsbtn" data-news="${g.key}" title="Build a board with the newest article from every site in this category"><i></i>recent news</button>
+          <span class="links"><button data-gall="${g.key}" data-v="1">All</button><button data-gall="${g.key}" data-v="0">None</button></span></span>
           <p>${esc(g.blurb)}</p>
           ${g.key === 'nature' ? `<div class="typebar"><span class="label">inspiration type</span>${NATURE_TYPES.map(t => `<button class="lchip ${list.filter(x => x.on).length && t.sites.every(d => list.find(x => x.domain === d)?.on) && list.filter(x => x.on).length === t.sites.length ? 'on' : ''}" data-ntype="${t.key}" style="--lc:#5E8C61"><i></i>${esc(t.label)}</button>`).join('')}</div>` : ''}</div>
         <div class="sites">${list.map(siteCard).join('')}</div>
@@ -1779,7 +1824,7 @@ function viewSearch() {
       <div class="section-head"><h2>Your boards</h2><span class="label">saved in this browser</span>
         <span class="links"><button id="openFile">open a board file…</button></span></div>
       <div class="recent-list">
-        ${state.localList.map(r => `<div class="recent-item" role="button" tabindex="0" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} finds · ${r.mode === 'ai' ? esc(r.provider || 'AI') : 'RSS'}</small><button class="rm-run" data-rmrun="${esc(r.id)}" title="Remove from this browser" aria-label="Remove ${esc(r.query)}">×</button></div>`).join('')}
+        ${state.localList.map(r => `<div class="recent-item" role="button" tabindex="0" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} finds · ${r.mode === 'ai' ? esc(r.provider || 'AI') : r.mode === 'news' ? 'recent news' : 'RSS'}</small><button class="rm-run" data-rmrun="${esc(r.id)}" title="Remove from this browser" aria-label="Remove ${esc(r.query)}">×</button></div>`).join('')}
         ${(recent || []).filter(r => !state.localList.some(l => l.id === r.id)).map(r => `<div class="recent-item" role="button" tabindex="0" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} finds · on GitHub${r.status === 'error' ? ' · failed' : ''}</small></div>`).join('')}
         <div class="recent-item sample" role="button" tabindex="0" data-open="demo"><div class="q">${esc(DEMO.query)}</div><small>Sample board · ${DEMO.items.length} finds</small></div>
       </div>
@@ -1837,10 +1882,10 @@ function viewProgress() {
   return `<div class="progress"><div class="grid"><div class="cell">
     <span class="label">Searching · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
     <h2>${esc(s.query)}</h2>
-    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : s.local ? 'Searching each site\'s archive and latest posts for your brief. This usually takes under a minute; photos are added after the board opens.' : 'You can leave this page; results are saved to your GitHub repo and appear under Your boards.'}</p>
+    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : s.news ? 'Fetching the newest article from every site in this category. Photos are added after the board opens.' : s.local ? 'Searching each site\'s archive and latest posts for your brief. This usually takes under a minute; photos are added after the board opens.' : 'You can leave this page; results are saved to your GitHub repo and appear under Your boards.'}</p>
     </div><div class="cell"><div class="steps">
       ${s.ai ? `${step(1, `${PROVIDERS[state.provider]?.name || 'AI'} is searching the sites — batch ${Math.min(s.done + 1, s.total)} of ${s.total}`)}
-      ${connected() ? step(2, 'Saving results to GitHub') : ''}` : s.local ? step(1, `Searching sites — ${Math.min(s.done, s.total)} of ${s.total}`) : `${step(1, 'Starting the search on GitHub')}
+      ${connected() ? step(2, 'Saving results to GitHub') : ''}` : s.local ? step(1, `${s.news ? 'Checking' : 'Searching'} sites — ${Math.min(s.done, s.total)} of ${s.total}`) : `${step(1, 'Starting the search on GitHub')}
       ${step(2, 'Searching the websites and collecting images')}
       ${step(3, 'Saving results')}`}
     </div></div><div class="cell">
@@ -1877,7 +1922,7 @@ function viewBoard() {
     <div class="board-head">
       <div><span class="label">Landscape · ${run.items.length} finds</span>
       <h1>${esc(run.query)}</h1>
-      <div class="meta">${fmtDate(run.createdAt?.slice(0,10))} · ${run.sites.length} websites · ${run.mode === 'ai' ? `AI-driven search${run.provider ? ' (' + esc(run.provider) + ')' : ''}` : run.mode === 'sample' ? 'sample data' : 'RSS feeds'}</div></div>
+      <div class="meta">${fmtDate(run.createdAt?.slice(0,10))} · ${run.sites.length} website${run.sites.length === 1 ? '' : 's'} · ${run.mode === 'ai' ? `AI-driven search${run.provider ? ' (' + esc(run.provider) + ')' : ''}` : run.mode === 'sample' ? 'sample data' : run.mode === 'news' ? 'newest article from each site' : 'RSS feeds'}</div></div>
       ${run.demo ? '' : `<div class="saveloc"><span class="label">saved</span>
         <button class="loc" id="fileLoc" title="Save a copy somewhere else">${state.fileName ? `<i class="f"></i>${esc(state.fileName)}` : '<i class="b"></i>in this browser'}</button>
         <button class="btn sm" id="saveFile">${state.fileName ? 'Save' : 'Save to file…'}</button></div>`}
@@ -2181,6 +2226,7 @@ function bind() {
     const s = allSites().find(x => x.domain === b.dataset.site); setSiteOn(s.domain, !s.on); manualSiteEdit(); render();
   });
   app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const v = b.dataset.all; allSites().forEach(s => setSiteOn(s.domain, v === 'star' ? !!s.star : v === '1')); manualSiteEdit(); render(); });
+  app.querySelectorAll('[data-news]').forEach(b => b.onclick = () => recentNews(b.dataset.news));
   app.querySelectorAll('[data-ntype]').forEach(b => b.onclick = () => {
     const t = NATURE_TYPES.find(x => x.key === b.dataset.ntype);
     allSites().filter(x => x.group === 'nature').forEach(x => setSiteOn(x.domain, t.sites.includes(x.domain)));
