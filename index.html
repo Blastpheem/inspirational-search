@@ -193,6 +193,18 @@ h1.hero em{font-style:normal;color:var(--muted)}
 .demo-banner{background:var(--navy);color:#E9EBF3;padding:12px 18px;font-size:13px;margin:0 0 20px;display:flex;gap:12px;align-items:center;font-weight:500}
 .demo-banner button{border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:600}
 
+/* ---------- brief-driven suggestions ---------- */
+.suggest{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--cell);border:1px solid var(--line);border-left:3px solid var(--violet);padding:14px 18px;margin:0 0 22px}
+.suggest>div:nth-child(2){flex:1;min-width:240px;display:flex;flex-direction:column;gap:2px}
+.suggest b{font-weight:800;font-size:16px;letter-spacing:-.02em}
+.suggest span{color:var(--muted);font-size:13px}
+.suggest.muted{border-left-color:var(--line)}
+.suggest.edited{border-left-color:var(--coral)}
+.sg-mark{width:22px;height:11px;border-radius:999px 999px 0 0;background:var(--coral);flex:none;align-self:center}
+.suggest.muted .sg-mark{background:var(--faint)}
+.sg-actions{display:flex;gap:8px}
+.sg-badge{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--violet);text-transform:lowercase}
+
 /* ---------- design lenses ---------- */
 .lensbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
 .lensbar .label{margin-right:6px}
@@ -522,6 +534,7 @@ const LENSES = [
   { key: 'interior',   label: 'Interior & environment', color: '#6E86A8', subs: ['Home aesthetics', 'Furniture', 'Storage', 'Spatial integration'] },
   { key: 'brand',      label: 'Brand & identity',       color: '#F28C7E', subs: ['Design DNA', 'Visual identity', 'Perceived quality'] },
   { key: 'research',   label: 'Design research',        color: '#5A6072', subs: ['Trend reports', 'Consumer insights', 'Design awards'] },
+  { key: 'nature',     label: 'Nature & computational', color: '#5E8C61', subs: ['Biomimicry', 'Organic geometries', 'Generative design', 'Biological mechanisms'] },
 ];
 const LENS = Object.fromEntries(LENSES.map(l => [l.key, l]));
 // Keyword rules, used when a find has no AI-assigned lenses (RSS searches, older results).
@@ -574,6 +587,10 @@ const LENS_RULES = [
   ['research', 'Trend reports', /trend|forecast|report|roundup|top 10|best of/],
   ['research', 'Consumer insights', /insight|survey|\bstudy\b|researchers?/],
   ['research', 'Design awards', /award|red dot|if design|good design|winner|longlist|shortlist|prize/],
+  ['nature', 'Biomimicry', /biomimic|bio-inspired|bioinspired|bionic|inspired by nature|nature-inspired|mimics?\b/],
+  ['nature', 'Organic geometries', /organic (form|shape|geometr)|lattice|voronoi|cellular|honeycomb|minimal surface|gyroid|branching|fractal/],
+  ['nature', 'Generative design', /generative|parametric|computational|algorithm|topology optimi|procedural/],
+  ['nature', 'Biological mechanisms', /biolog|organism|living (material|cell)|grown|growing|microorganism|enzyme|self-heal|plant (movement|structure)|animal/],
 ];
 function tagLenses(item) {
   const text = `${item.title} ${item.summary || ''} ${(item.tags || []).join(' ')} ${item.why || ''}`.toLowerCase();
@@ -611,6 +628,116 @@ function disciplineOf(source) {
 }
 function lensChips(item, max = 3) {
   return lensesOf(item).slice(0, max).map(l => `<span class="lens" style="--lc:${LENS[l.c].color}">${esc(LENS[l.c].label)}${l.s ? ' · ' + esc(l.s) : ''}</span>`).join('');
+}
+
+// ---------- brief-driven site suggestions ----------
+// Scores every site against the brief (site focus text, field keywords, and the design lenses the brief
+// implies) and auto-selects the best fits. Works in every mode; AI mode can refine with the model.
+const FIELD_HINTS = {
+  id: 'product industrial consumer electronics appliance gadget device form shape ergonomic ergonomics handheld wearable audio speaker headphone earbud phone laptop camera tool toy concept sketch render award packaging',
+  cmf: 'color colour colours material materials finish finishes texture textures coating coatings surface surfaces plastic plastics metal metals textile textiles fabric leather paint gloss glossy matte translucent frosted palette pigment trend trends forecast sustainable recycled bio-based tactile cmf',
+  auto: 'car cars automotive vehicle vehicles ev electric mobility transport transportation cockpit dashboard hmi seat seats headlamp headlight lighting motorcycle bike scooter concept surfacing',
+  interior: 'interior interiors home furniture living room kitchen bathroom lighting lamp lamps storage architecture architectural space spaces hospitality hotel decor lifestyle residential',
+  nature: 'nature natural biomimicry biomimetic biomimetics bio biology biological organic lattice lattices generative parametric computational algorithmic algorithm 3d print printing printed structure structures lightweight growth grown cellular mycelium fungi fungal biodesign biofabrication bionic ecology regenerative',
+};
+const LENS_FIELDS = { id: ['id'], color: ['cmf'], material: ['cmf', 'nature'], finish: ['cmf'], tech: ['id', 'nature'], lighting: ['auto', 'interior'],
+  ux: ['id', 'auto'], trends: ['cmf', 'id'], pinnov: ['id'], interior: ['interior'], brand: ['id', 'auto'], research: ['cmf'], nature: ['nature'] };
+const SUGGEST_STOP = new Set('the a an and or for of to in on with from by at as is are be new using use about into that this these those my our we i want looking find what which how more less like than design designs designer product products ideas inspiration'.split(' '));
+const stem = w => w.length > 5 ? w.slice(0, w.length - 2) : w;
+function briefTerms(brief) {
+  return [...new Set(String(brief).toLowerCase().replace(/colour/g, 'color').split(/[^a-z0-9\-]+/).filter(w => w.length > 2 && !SUGGEST_STOP.has(w)))];
+}
+function suggestSites(brief) {
+  const terms = briefTerms(brief);
+  if (!terms.length) return null;
+  const lensHits = tagLenses({ title: brief, summary: '', tags: [] }).map(l => l.c);
+  const fieldScore = {};
+  for (const [f, words] of Object.entries(FIELD_HINTS)) {
+    const list = words.split(' ').map(w => w.replace('colour', 'color'));
+    fieldScore[f] = terms.filter(t => list.some(w => w === t || stem(w) === stem(t))).length * 1.5;
+  }
+  lensHits.forEach(k => (LENS_FIELDS[k] || []).forEach(f => fieldScore[f] = (fieldScore[f] || 0) + 1));
+  const sites = allSites().filter(s => !s.custom).map(s => {
+    const text = `${s.name} ${s.focus}`.toLowerCase().replace(/colour/g, 'color');
+    const matched = terms.filter(t => text.includes(stem(t)));
+    return { domain: s.domain, group: s.group, star: s.star, matched, score: matched.length * 3 + (s.star ? 1 : 0) };
+  });
+  const signal = Object.values(fieldScore).reduce((a, b) => a + b, 0) + sites.reduce((a, x) => a + x.matched.length, 0);
+  if (signal < 1.5) return { domains: new Set(), reasons: {}, lean: [], weak: true };
+  // Spread picks across fields in proportion to how strongly the brief points at each field,
+  // always keeping a few industrial & product sources (this is a product design team).
+  const fields = Object.keys(FIELD_HINTS);
+  const weight = Object.fromEntries(fields.map(f => [f, (fieldScore[f] || 0) + sites.filter(x => x.group === f).reduce((a, x) => a + x.matched.length, 0) * 0.8 + (f === 'id' ? 1.2 : 0.35)]));
+  const total = fields.reduce((a, f) => a + weight[f], 0);
+  const SLOTS = 14, picked = [];
+  const byField = Object.fromEntries(fields.map(f => [f, sites.filter(x => x.group === f).sort((a, b) => b.score - a.score)]));
+  const quota = Object.fromEntries(fields.map(f => [f, Math.min(byField[f].length, Math.max(f === 'id' ? 3 : 0, Math.round(SLOTS * weight[f] / total)))]));
+  fields.forEach(f => picked.push(...byField[f].slice(0, quota[f])));
+  // any site whose own focus text matches the brief directly is always worth including
+  sites.filter(x => x.matched.length && !picked.includes(x)).sort((a, b) => b.score - a.score).slice(0, 4).forEach(x => picked.push(x));
+  const lean = fields.filter(f => f !== 'id' || fieldScore.id >= 1).sort((a, b) => weight[b] - weight[a]).filter(f => weight[f] >= 1.5);
+  return { domains: new Set(picked.map(x => x.domain)), reasons: Object.fromEntries(picked.map(x => [x.domain, x.matched.slice(0, 3)])), lean, weak: false };
+}
+const FIELD_LABEL = { id: 'industrial & product', cmf: 'CMF', auto: 'automotive', interior: 'interior & architecture', nature: 'nature & computational' };
+function applySuggestions({ keepFocus = true } = {}) {
+  const sug = suggestSites(state.brief);
+  state.suggest = sug && !sug.weak ? sug : null;
+  if (!state.suggest) {
+    allSites().forEach(x => { if (!x.custom) setSiteOn(x.domain, !!x.star); });
+    if (state.view === 'search') rerenderKeepingBrief(keepFocus); return;
+  }
+  allSites().forEach(s => { if (!s.custom) setSiteOn(s.domain, state.suggest.domains.has(s.domain)); });
+  if (state.view === 'search' && !state.searching) rerenderKeepingBrief(keepFocus);
+}
+function rerenderKeepingBrief(keepFocus) {
+  const el = $('#brief'); const had = keepFocus && el && document.activeElement === el;
+  const pos = had ? [el.selectionStart, el.selectionEnd] : null;
+  const y = window.scrollY;
+  render(); window.scrollTo(0, y);
+  if (had) { const n = $('#brief'); n.focus(); n.setSelectionRange(pos[0], pos[1]); }
+}
+const debouncedSuggest = debounce(() => { if (state.autoSites) applySuggestions(); }, 600);
+function manualSiteEdit() { state.autoSites = false; store.set('autoSites', false); }
+
+// AI refinement: the model reads the brief and the site list (no web search) and picks sites.
+async function aiText(prompt) {
+  if (state.provider === 'openai') {
+    const res = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: openaiHeaders(), body: JSON.stringify({ model: OPENAI_MODEL, input: prompt }) });
+    if (!res.ok) throw await openaiError(res);
+    const data = await res.json();
+    return (data.output || []).filter(o => o.type === 'message').flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('\n');
+  }
+  const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: claudeHeaders(), body: JSON.stringify({ model: AI_MODEL, max_tokens: 2000, messages: [{ role: 'user', content: prompt }] }) });
+  if (!res.ok) throw await claudeError(res);
+  const data = await res.json();
+  return data.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+}
+async function aiSuggestSites() {
+  if (!state.brief.trim()) { toast('Type a brief first'); return; }
+  const btn = $('#aiSuggest'); if (btn) { btn.disabled = true; btn.textContent = 'Thinking…'; }
+  const list = allSites().map(s => `- ${s.domain} | ${s.name} | ${FIELD_LABEL[s.group] || 'added by user'} | ${s.focus}`).join('\n');
+  const prompt = `A consumer product design team is starting a landscape survey. Their brief: "${state.brief.trim()}"
+
+Pick the 8 to 16 sources below that will give the most useful inspiration for this brief. Favour cross-industry sources (automotive, architecture, furniture, nature and computational design) when they would transfer well, not only direct competitors.
+
+Sources (domain | name | field | best for):
+${list}
+
+Reply with ONLY a JSON array: [{"domain": "exact domain from the list", "reason": "max 8 words"}]`;
+  try {
+    const picks = parseJsonArray(await aiText(prompt)).filter(p => allSites().some(s => s.domain === p?.domain));
+    if (!picks.length) throw new Error('No usable suggestions came back.');
+    const domains = new Set(picks.map(p => p.domain));
+    allSites().forEach(s => setSiteOn(s.domain, domains.has(s.domain)));
+    const lean = Object.entries(picks.reduce((m, p) => { const g = allSites().find(s => s.domain === p.domain)?.group; m[g] = (m[g] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    state.suggest = { domains, reasons: Object.fromEntries(picks.map(p => [p.domain, [String(p.reason || '')]])), lean, ai: PROVIDERS[state.provider].name };
+    state.autoSites = false; store.set('autoSites', false);
+    rerenderKeepingBrief(false);
+    toast(`${PROVIDERS[state.provider].name} picked ${domains.size} sites`);
+  } catch (e) {
+    toast(e.message, 4000);
+    if (btn) { btn.disabled = false; btn.textContent = `Refine with ${PROVIDERS[state.provider].name}`; }
+  }
 }
 
 const EXAMPLES = [
@@ -709,6 +836,8 @@ const state = {
   boardSha: null,
   filter: { text: '', source: '', lens: '', sub: '' },
   groupBy: store.get('groupBy', 'type'),
+  autoSites: store.get('autoSites', true),   // auto-select sites from the brief until the designer edits the selection
+  suggest: null,
   recent: null,
   searching: null,    // { runId, started, step, error, runUrl }
   openItem: null,
@@ -1148,6 +1277,7 @@ function viewSearch() {
     </div>
     <div class="examples">${EXAMPLES.map(e => `<button data-ex="${esc(e)}">${esc(e)}</button>`).join('')}</div>
 
+    ${suggestBanner()}
     <div class="section-head"><h2>Where to look</h2>
       <span class="label">${sites.filter(s => s.on).length} of ${sites.length} selected</span>
       <span class="links"><button data-all="star">★ Starred</button><button data-all="1">All</button><button data-all="0">None</button></span></div>
@@ -1184,11 +1314,24 @@ function viewSearch() {
   </div>`;
 }
 
+function suggestBanner() {
+  const sg = state.suggest, hasBrief = state.brief.trim().length > 0;
+  const aiBtn = state.mode === 'ai' && hasBrief ? `<button class="btn ghost sm" id="aiSuggest">Refine with ${esc(PROVIDERS[state.provider].name)}</button>` : '';
+  if (!hasBrief) return `<div class="suggest muted"><span class="sg-mark"></span><div><b>Sites follow your brief</b><span>Describe what you're looking for and the most relevant websites are selected for you.</span></div></div>`;
+  if (!sg) return `<div class="suggest muted"><span class="sg-mark"></span><div><b>No strong site matches yet</b><span>Showing your starred sites. Add a few specific words (materials, product type, industry) to get suggestions.</span></div>${aiBtn}</div>`;
+  const lean = sg.lean.slice(0, 3).map(k => FIELD_LABEL[k]).filter(Boolean);
+  return `<div class="suggest ${state.autoSites ? '' : 'edited'}"><span class="sg-mark"></span>
+    <div><b>${sg.ai ? `${esc(sg.ai)} picked ${sg.domains.size} sites for this brief` : `${sg.domains.size} sites suggested for this brief`}</b>
+    <span>${lean.length ? `Leaning ${lean.map(esc).join(', ')}. ` : ''}${state.autoSites ? 'The selection updates as you edit the brief.' : 'You\'ve edited the selection, so it no longer follows the brief.'}</span></div>
+    <div class="sg-actions">${state.autoSites ? '' : '<button class="btn ghost sm" id="reapply">Re-apply suggestions</button>'}${aiBtn}</div></div>`;
+}
+
 function siteCard(s) {
   return `<button class="site ${s.on ? 'on' : ''}" data-site="${esc(s.domain)}" title="${esc(s.focus)}">
     <span class="check"></span><b>${esc(s.name)}${s.star ? ' <span class="star">★</span>' : ''}</b>
     <small>${esc(s.domain)}${s.origin ? ' · ' + esc(s.origin) : ''}</small>
     <span class="focus">${esc(s.focus)}</span>
+    ${state.suggest?.domains.has(s.domain) ? `<span class="sg-badge">suggested${state.suggest.reasons[s.domain]?.filter(Boolean).length ? ' · ' + esc(state.suggest.reasons[s.domain].filter(Boolean).join(', ')) : ''}</span>` : ''}
     ${s.paywall ? '<span class="tag">Partly subscription-only</span>' : ''}
     ${s.custom ? `<span class="rm" data-rm="${esc(s.domain)}" title="Remove">×</span>` : ''}
   </button>`;
@@ -1514,16 +1657,18 @@ function settingsModal() {
 function bind() {
   const app = $('#app');
   const brief = $('#brief');
-  if (brief) brief.oninput = e => { state.brief = e.target.value; store.set('brief', state.brief); };
-  app.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { state.brief = b.dataset.ex; store.set('brief', state.brief); render(); });
+  if (brief) brief.oninput = e => { state.brief = e.target.value; store.set('brief', state.brief); debouncedSuggest(); };
+  app.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { state.brief = b.dataset.ex; store.set('brief', state.brief); if (state.autoSites) applySuggestions({ keepFocus: false }); else render(); });
+  if ($('#reapply')) $('#reapply').onclick = () => { state.autoSites = true; store.set('autoSites', true); applySuggestions({ keepFocus: false }); };
+  if ($('#aiSuggest')) $('#aiSuggest').onclick = aiSuggestSites;
   app.querySelectorAll('[data-site]').forEach(b => b.onclick = e => {
     if (e.target.dataset.rm) {
       state.customSites = state.customSites.filter(d => d !== e.target.dataset.rm); saveCustomSitesToRepo(); render(); return;
     }
-    const s = allSites().find(x => x.domain === b.dataset.site); setSiteOn(s.domain, !s.on); render();
+    const s = allSites().find(x => x.domain === b.dataset.site); setSiteOn(s.domain, !s.on); manualSiteEdit(); render();
   });
-  app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const v = b.dataset.all; allSites().forEach(s => setSiteOn(s.domain, v === 'star' ? !!s.star : v === '1')); render(); });
-  app.querySelectorAll('[data-gall]').forEach(b => b.onclick = () => { allSites().filter(s => s.group === b.dataset.gall).forEach(s => setSiteOn(s.domain, b.dataset.v === '1')); render(); });
+  app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const v = b.dataset.all; allSites().forEach(s => setSiteOn(s.domain, v === 'star' ? !!s.star : v === '1')); manualSiteEdit(); render(); });
+  app.querySelectorAll('[data-gall]').forEach(b => b.onclick = () => { allSites().filter(s => s.group === b.dataset.gall).forEach(s => setSiteOn(s.domain, b.dataset.v === '1')); manualSiteEdit(); render(); });
   const add = $('#addSite');
   if (add) add.onsubmit = e => {
     e.preventDefault();
@@ -1603,6 +1748,7 @@ window.addEventListener('pagehide', () => { sessionKey = ''; });
 // ---------- boot ----------
 (async function boot() {
   try { localStorage.removeItem('is:apiKey'); } catch {}
+  if (state.brief.trim()) applySuggestions({ keepFocus: false });
   render();
   modeGate();
   if (connected()) { loadRecent(); loadCustomSitesFromRepo(); }
