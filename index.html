@@ -195,6 +195,20 @@ img[data-gh]+.ph,img.loading+.ph{z-index:0}
 .demo-banner{background:var(--navy);color:#E9EBF3;padding:12px 18px;font-size:13px;margin:0 0 20px;display:flex;gap:12px;align-items:center;font-weight:500}
 .demo-banner button{border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:600}
 
+/* ---------- local saving ---------- */
+.saveloc{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.loc{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--cell);border-radius:8px;padding:7px 12px;font-size:12.5px;font-weight:600;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.loc:hover{border-color:var(--ink)}
+.loc i{width:10px;height:12px;flex:none;border:1.5px solid var(--ink);border-radius:2px}
+.loc i.b{width:12px;height:9px;border-radius:2px}
+.loc i.f{background:linear-gradient(135deg,transparent 60%,var(--ink) 60%)}
+.recent-item{position:relative;cursor:pointer}
+.recent-item:focus-visible{outline:2px solid var(--violet);outline-offset:-2px}
+.recent-item.sample{background:var(--paper)}
+.rm-run{position:absolute;right:8px;top:8px;border:0;background:none;color:var(--faint);font-size:16px;line-height:1;padding:2px 6px;border-radius:6px}
+.rm-run:hover{color:var(--coral);background:var(--paper)}
+.rm-run.armed{color:#fff;background:var(--coral);font-size:11px;font-weight:700;padding:4px 8px}
+
 /* ---------- brief-driven suggestions ---------- */
 .suggest{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--cell);border:1px solid var(--line);border-left:3px solid var(--violet);padding:14px 18px;margin:0 0 22px}
 .suggest>div:nth-child(2){flex:1;min-width:240px;display:flex;flex-direction:column;gap:2px}
@@ -828,8 +842,15 @@ const store = {
   set(k, v) { try { localStorage.setItem('is:' + k, JSON.stringify(v)); } catch {} },
 };
 function toast(msg, ms = 2600) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
+function confirmInline(btn, label) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = label; btn.classList.add('armed');
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = old; btn.classList.remove('armed'); } }, 2500);
+  return false;
 }
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 
@@ -895,7 +916,9 @@ const OPENAI_MODEL = 'gpt-6.2-astra';
 // ---------- state ----------
 const state = {
   view: 'search',
-  settings: store.get('settings', { owner: 'Blastpheem', repo: 'inspirational-search-data', token: '' }),
+  settings: store.get('settings', { owner: '', repo: 'inspirational-search-data', token: '' }),
+  localList: [],     // searches saved in this browser
+  fileName: '',      // file the open board is saved to, if any
   customSites: store.get('customSites', []),
   siteOn: store.get('siteOn:v2', null),
   brief: store.get('brief', ''),
@@ -968,13 +991,15 @@ function newBoard(run) {
 }
 function upgradeBoard(b) { b.lenses = Object.fromEntries(Object.entries(b.lenses || {}).map(([k, v]) => [k, normLenses(v)])); b.lensPrimary = b.lensPrimary || {}; b.dashGroup = b.dashGroup || 'type'; return b; }
 async function loadBoard(run) {
-  state.board = upgradeBoard(store.get('board:' + run.id, null) || newBoard(run));
+  const local = run.demo ? store.get('board:demo', null) : await getBoardLocal(run.id);
+  state.board = upgradeBoard(local || newBoard(run));
   state.boardSha = null;
+  const h = run.demo ? null : await handleFor(run.id);
+  state.fileName = h?.name || '';
   if (connected() && !run.demo) {
     try {
       const r = await readJson(`boards/${run.id}.json`);
-      if (r) { state.board = r.data; state.boardSha = r.sha; }
-      upgradeBoard(state.board);
+      if (r) { state.boardSha = r.sha; if (!local || String(r.data.updatedAt) > String(local.updatedAt)) state.board = upgradeBoard(r.data); }
     } catch (e) { console.warn(e); }
   }
 }
@@ -994,7 +1019,8 @@ const pushBoard = debounce(() => {
 }, 1500);
 function saveBoard() {
   state.board.updatedAt = new Date().toISOString();
-  store.set('board:' + state.board.runId, state.board);
+  if (state.run?.demo) store.set('board:demo', state.board);
+  else { saveBoardLocal(state.board); autosaveFile(); }
   pushBoard();
 }
 const catOf = item => state.board?.placement[item.id] || item.category || 'article';
@@ -1004,9 +1030,138 @@ function toggleSel(id) {
   i >= 0 ? s.splice(i, 1) : s.push(id); saveBoard();
 }
 
-// ---------- runs kept in this browser (AI searches without GitHub) ----------
-const localRuns = () => store.get('localRuns', []);
-function saveLocalRun(run) { store.set('localRuns', [run, ...localRuns().filter(r => r.id !== run.id)].slice(0, 8)); }
+// ---------- local library: everything is saved in this browser (IndexedDB), like Ghant ----------
+// GitHub is optional sync for advanced setups; nobody needs an account or token to use the app.
+const LocalDB = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('inspirational-search', 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('runs', { keyPath: 'id' }); d.createObjectStore('boards', { keyPath: 'runId' }); d.createObjectStore('handles'); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  }));
+  const tx = async (name, mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => { const t = d.transaction(name, mode); const req = fn(t.objectStore(name)); t.oncomplete = () => res(req?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+  };
+  return {
+    get: (n, k) => tx(n, 'readonly', s => s.get(k)),
+    put: (n, v, k) => tx(n, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k)),
+    del: (n, k) => tx(n, 'readwrite', s => s.delete(k)),
+    all: n => tx(n, 'readonly', s => s.getAll()),
+  };
+})();
+const clone = o => JSON.parse(JSON.stringify(o));
+async function saveRunLocal(run) {
+  if (!run || run.demo) return;
+  try { await LocalDB.put('runs', clone(run)); } catch { store.set('run:' + run.id, run); }
+}
+async function getRunLocal(id) {
+  try { const r = await LocalDB.get('runs', id); if (r) return r; } catch {}
+  return store.get('run:' + id, null);
+}
+async function listRunsLocal() {
+  let runs = [];
+  try { runs = await LocalDB.all('runs'); } catch {}
+  return runs.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+async function deleteRunLocal(id) {
+  try { await LocalDB.del('runs', id); await LocalDB.del('boards', id); await LocalDB.del('handles', id); } catch {}
+  try { localStorage.removeItem('is:run:' + id); localStorage.removeItem('is:board:' + id); } catch {}
+}
+async function saveBoardLocal(board) {
+  try { await LocalDB.put('boards', clone(board)); } catch { store.set('board:' + board.runId, board); }
+}
+async function getBoardLocal(runId) {
+  try { const b = await LocalDB.get('boards', runId); if (b) return b; } catch {}
+  return store.get('board:' + runId, null);
+}
+// One-time move of anything older versions kept in localStorage.
+async function migrateLegacyStorage() {
+  try {
+    for (const r of store.get('localRuns', [])) await saveRunLocal(r);
+    localStorage.removeItem('is:localRuns');
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('is:board:') && !k.endsWith(':demo')) { const b = store.get(k.slice(3), null); if (b?.runId) { await LocalDB.put('boards', b); localStorage.removeItem(k); } }
+    }
+  } catch {}
+}
+async function refreshLocalList() {
+  state.localList = await listRunsLocal();
+  if (state.view === 'search' && !state.searching && !$('#layer').innerHTML) rerenderKeepingBrief(true);
+}
+
+// ---------- board files (.isearch.json), like Ghant's Save / Save as / Open ----------
+const FILE_EXT = '.isearch.json';
+const canPickFiles = 'showSaveFilePicker' in window && 'showOpenFilePicker' in window;
+const fileHandles = new Map(); // runId -> FileSystemFileHandle
+const fileSlug = s => String(s || 'board').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'board';
+function boardFileData() {
+  return { app: 'inspirational-search', version: 1, savedAt: new Date().toISOString(), run: clone(state.run), board: clone(state.board) };
+}
+async function handleFor(runId) {
+  if (fileHandles.has(runId)) return fileHandles.get(runId);
+  try { const h = await LocalDB.get('handles', runId); if (h) { fileHandles.set(runId, h); return h; } } catch {}
+  return null;
+}
+async function writeHandle(h, data, ask) {
+  if (h.queryPermission && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+    if (!ask || (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return false;
+  }
+  const w = await h.createWritable(); await w.write(JSON.stringify(data, null, 2)); await w.close();
+  return true;
+}
+async function saveBoardFile(saveAs = false) {
+  if (!state.run || state.run.demo) { toast('Run a search first, then save its board.'); return; }
+  const data = boardFileData(), id = state.run.id, name = fileSlug(state.board.dashTitle || state.run.query) + FILE_EXT;
+  if (!canPickFiles) {
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: name });
+    a.click(); toast('Board downloaded as ' + name); return;
+  }
+  try {
+    let h = saveAs ? null : await handleFor(id);
+    if (!h) h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Inspirational Search board', accept: { 'application/json': ['.json'] } }] });
+    if (!(await writeHandle(h, data, true))) { toast('Permission to write the file was not given.'); return; }
+    fileHandles.set(id, h); try { await LocalDB.put('handles', h, id); } catch {}
+    state.fileName = h.name; render(); toast('Saved to ' + h.name + ' · changes now save to this file automatically');
+  } catch (e) { if (e.name !== 'AbortError') toast('Could not save: ' + e.message, 4000); }
+}
+// After the first Save, every change is also written to that file (when the browser still allows it).
+const autosaveFile = debounce(async () => {
+  if (!canPickFiles || !state.run || state.run.demo) return;
+  const h = await handleFor(state.run.id); if (!h) return;
+  try { await writeHandle(h, boardFileData(), false); } catch {}
+}, 1200);
+function readBoardFile(text) {
+  const d = JSON.parse(text);
+  if (d?.app !== 'inspirational-search' || !d.run || !Array.isArray(d.run.items) || !d.run.id) throw new Error('That file is not an Inspirational Search board.');
+  if (!/^[a-z0-9-]{3,80}$/i.test(String(d.run.id))) throw new Error('That board file has an invalid id.');
+  d.run.demo = false;
+  const board = upgradeBoard({ ...newBoard(d.run), ...(d.board || {}), runId: d.run.id });
+  return { run: d.run, board };
+}
+async function openBoardFile() {
+  try {
+    let text, handle = null;
+    if (canPickFiles) {
+      [handle] = await window.showOpenFilePicker({ types: [{ description: 'Inspirational Search board', accept: { 'application/json': ['.json'] } }] });
+      text = await (await handle.getFile()).text();
+    } else {
+      text = await new Promise((res, rej) => {
+        const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+        inp.onchange = () => inp.files[0] ? inp.files[0].text().then(res, rej) : rej(Object.assign(new Error(''), { name: 'AbortError' }));
+        inp.click();
+      });
+    }
+    const { run, board } = readBoardFile(text);
+    await saveRunLocal(run); await saveBoardLocal(board);
+    if (handle) { fileHandles.set(run.id, handle); try { await LocalDB.put('handles', handle, run.id); } catch {} }
+    await openRun(run);
+    toast('Opened ' + (handle?.name || 'board file'));
+    refreshLocalList();
+  } catch (e) { if (e.name !== 'AbortError') toast(e.message || 'Could not open that file', 4000); }
+}
 
 // ---------- searching ----------
 function makeRunId() {
@@ -1023,7 +1178,7 @@ async function startSearch() {
     if (!sessionKey) { modeGate(); return; }
     return aiSearch(query, sites);
   }
-  if (!connected()) { openRun(DEMO); toast('Standard RSS searches run on your GitHub. Showing the sample board until you connect it in Settings.', 5000); return; }
+  if (!connected()) { toast('Standard (RSS) search isn\'t available yet without GitHub sync. Choose Claude or ChatGPT to search now.', 5000); modeGate(); return; }
 
   const runId = makeRunId();
   state.searching = { runId, query, started: Date.now(), step: 1, error: null, runUrl: null };
@@ -1210,13 +1365,14 @@ async function aiSearch(query, sites) {
       // Ask the Action to fetch preview images. No key is sent — it isn't needed for this step.
       await gh(repoPath('/actions/workflows/search.yml/dispatches'), { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { run_id: runId, mode: 'enrich' } }) });
       enrichPoll(runId);
-    } catch (e) { notes.push('Could not save to GitHub: ' + e.message); saveLocalRun(run); }
+    } catch (e) { notes.push('Could not save to GitHub: ' + e.message); }
   } else {
-    run.notes.push('GitHub is not connected, so this search is saved in this browser only and has no preview images.');
-    saveLocalRun(run);
+    run.notes.push('Saved in this browser. Card photos need GitHub sync for now.');
   }
+  await saveRunLocal(run);
   state.searching = null; state.recent = null; if (connected()) loadRecent();
   await openRun(run);
+  refreshLocalList();
 }
 async function enrichPoll(runId, tries = 0) {
   if (tries > 45) return;
@@ -1228,6 +1384,7 @@ async function enrichPoll(runId, tries = 0) {
         const imgs = Object.fromEntries(r.data.items.map(i => [i.id, i]));
         state.run.items.forEach(i => { const x = imgs[i.id]; if (x) { i.image = x.image ?? i.image; i.thumb = x.thumb || i.thumb; i.summary = i.summary || x.summary; i.date = i.date || x.date; } });
         state.run.enriched = true;
+        saveRunLocal(state.run);
         if (!state.openItem && state.view !== 'search') render();
         toast('Preview images added');
       }
@@ -1268,14 +1425,16 @@ async function openRun(run) {
   state.run = run;
   state.filter = { text: '', source: '', lens: '', sub: '' };
   run.items.forEach(i => { i.lenses = normLenses(i.lenses); if (!i.lenses.length) i.lenses = tagLenses(i); });
+  if (!run.demo) saveRunLocal(run);
   await loadBoard(run);
   store.set('lastRun', run.demo ? 'demo' : run.id);
   state.view = 'board'; render(); window.scrollTo(0, 0);
 }
 async function openRunById(id) {
   if (id === 'demo') return openRun(DEMO);
-  const local = localRuns().find(r => r.id === id);
+  const local = await getRunLocal(id);
   if (local) return openRun(local);
+  if (!connected()) { toast('That search is no longer in this browser'); return; }
   try { const r = await readJson(`results/${id}.json`); if (r) return openRun(r.data); toast('Results not found'); }
   catch (e) { toast(e.message, 4000); }
 }
@@ -1321,7 +1480,7 @@ function render() {
   mb.textContent = state.mode === 'ai' ? `AI · ${PROVIDERS[state.provider].name} · key in memory` : state.mode === 'rss' ? 'Standard RSS' : 'Choose mode';
   mb.classList.toggle('ai', state.mode === 'ai');
   $('#connPill').classList.toggle('live', connected());
-  $('#connText').textContent = connected() ? `${state.settings.owner}/${state.settings.repo}` : 'Demo mode';
+  $('#connText').textContent = connected() ? `synced · ${state.settings.owner}/${state.settings.repo}` : 'saved in this browser';
   const app = $('#app');
   if (state.view === 'search') app.innerHTML = state.searching ? viewProgress() : viewSearch();
   if (state.view === 'board') app.innerHTML = viewBoard();
@@ -1366,18 +1525,20 @@ function viewSearch() {
     <div class="go">
       <button class="btn" id="goBtn">Search ${sites.filter(s => s.on).length} sites →</button>
       <span class="hint">${state.mode === 'ai'
-        ? `AI-driven: ${PROVIDERS[state.provider]?.name} searches these sites using your key (roughly $${(sites.filter(s => s.on).length * 0.02).toFixed(2)} in web searches plus tokens, billed by ${PROVIDERS[state.provider]?.company}).${connected() ? '' : ' Connect GitHub to save results and get preview images.'}`
+        ? `AI-driven: ${PROVIDERS[state.provider]?.name} searches these sites using your key (roughly $${(sites.filter(s => s.on).length * 0.02).toFixed(2)} in web searches plus tokens, billed by ${PROVIDERS[state.provider]?.company}).${connected() ? '' : ' Results are saved in this browser.'}`
         : connected()
         ? `Runs as a GitHub Action in your data repo. Usually takes 2–5 minutes${sites.filter(s => s.on).length > 20 ? ' — many sites selected, so it may take longer' : ''}.`
-        : 'Demo mode: this opens a sample board. <a href="#" id="openSettings">Connect GitHub</a> to run live searches.'}</span>
+        : state.mode === 'rss' ? 'Standard (RSS) search needs GitHub sync for now. <button class="linkbtn" id="switchMode">Switch to Claude or ChatGPT</button> to search right away.'
+        : '<button class="linkbtn" id="switchMode">Choose how to search</button> first.'}</span>
     </div>
 
     <div class="recent">
-      <div class="section-head"><h2>Previous searches</h2></div>
+      <div class="section-head"><h2>Your boards</h2><span class="label">saved in this browser</span>
+        <span class="links"><button id="openFile">open a board file…</button></span></div>
       <div class="recent-list">
-        ${(recent || []).map(r => `<button class="recent-item" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} items · ${r.sites?.length || 0} sites${r.status === 'error' ? ' · failed' : ''}</small></button>`).join('')}
-        ${localRuns().filter(l => !(recent || []).some(r => r.id === l.id)).map(r => `<button class="recent-item" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} items · saved in this browser</small></button>`).join('')}
-        <button class="recent-item" data-open="demo"><div class="q">${esc(DEMO.query)}</div><small>Sample board · ${DEMO.items.length} items</small></button>
+        ${state.localList.map(r => `<div class="recent-item" role="button" tabindex="0" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} finds · ${r.mode === 'ai' ? esc(r.provider || 'AI') : 'RSS'}</small><button class="rm-run" data-rmrun="${esc(r.id)}" title="Remove from this browser" aria-label="Remove ${esc(r.query)}">×</button></div>`).join('')}
+        ${(recent || []).filter(r => !state.localList.some(l => l.id === r.id)).map(r => `<div class="recent-item" role="button" tabindex="0" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} finds · on GitHub${r.status === 'error' ? ' · failed' : ''}</small></div>`).join('')}
+        <div class="recent-item sample" role="button" tabindex="0" data-open="demo"><div class="q">${esc(DEMO.query)}</div><small>Sample board · ${DEMO.items.length} finds</small></div>
       </div>
       ${connected() && recent === null ? '<p class="meta">Loading…</p>' : ''}
     </div>
@@ -1415,7 +1576,7 @@ function viewProgress() {
   return `<div class="progress"><div class="grid"><div class="cell">
     <span class="label">Searching · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
     <h2>${esc(s.query)}</h2>
-    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : 'You can leave this page; results are saved to your repo and appear under Previous searches.'}</p>
+    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : 'You can leave this page; results are saved to your GitHub repo and appear under Your boards.'}</p>
     </div><div class="cell"><div class="steps">
       ${s.ai ? `${step(1, `${PROVIDERS[state.provider]?.name || 'AI'} is searching the sites — batch ${Math.min(s.done + 1, s.total)} of ${s.total}`)}
       ${connected() ? step(2, 'Saving results to GitHub') : ''}` : `${step(1, 'Starting the search on GitHub')}
@@ -1451,11 +1612,14 @@ function viewBoard() {
        { key: 'none', label: 'Untagged', hint: 'Drag onto a lens to tag', color: '#A4A9B7', list: items.filter(i => primaryLens(i) === 'none') }].filter(c => c.key !== 'none' || c.list.length)
     : CATS.map(c => ({ key: c.key, label: c.label, hint: c.hint, color: `var(--${c.key})`, list: items.filter(i => catOf(i) === c.key) }));
   return `<div>
-    ${run.demo ? `<div class="demo-banner">This is a sample board. Connect GitHub to run your own searches. <button id="openSettings2">Connect</button></div>` : ''}
+    ${run.demo ? `<div class="demo-banner">This is a sample board to explore. Your own searches appear under “Your boards” and are saved in this browser.</div>` : ''}
     <div class="board-head">
       <div><span class="label">Landscape · ${run.items.length} finds</span>
       <h1>${esc(run.query)}</h1>
       <div class="meta">${fmtDate(run.createdAt?.slice(0,10))} · ${run.sites.length} websites · ${run.mode === 'ai' ? `AI-driven search${run.provider ? ' (' + esc(run.provider) + ')' : ''}` : run.mode === 'sample' ? 'sample data' : 'RSS feeds'}</div></div>
+      ${run.demo ? '' : `<div class="saveloc"><span class="label">saved</span>
+        <button class="loc" id="fileLoc" title="Save a copy somewhere else">${state.fileName ? `<i class="f"></i>${esc(state.fileName)}` : '<i class="b"></i>in this browser'}</button>
+        <button class="btn sm" id="saveFile">${state.fileName ? 'Save' : 'Save to file…'}</button></div>`}
     </div>
     <div class="lensbar">
       <span class="label">design lenses</span>
@@ -1520,6 +1684,7 @@ function viewDashboard() {
       <div class="meta">Brief: ${esc(run.query)}</div></div>
       <div class="dash-actions">
         <button class="btn ghost sm" data-goview="board">← Board</button>
+        ${state.run.demo ? '' : '<button class="btn ghost sm" id="saveFile2">Save board file…</button>'}
         <button class="btn ghost sm" id="exportJson">Export JSON</button>
         <button class="btn ghost sm" id="copyLinks">Copy links</button>
         <button class="btn sm" id="printDash">Print / PDF</button>
@@ -1643,7 +1808,7 @@ function modeGate() {
         <ul><li>Searches each site's archive, not just recent posts</li><li>Translates non-English sources</li><li>Sorts, summarises and explains each find</li></ul>
       </button>
     </div>
-    ${!connected() ? `<div class="keynote" style="background:#fbf3d8;color:#6b5200"><span>ⓘ</span><span>GitHub isn't connected. Standard searches need it; AI searches work without it but are saved only in this browser, with no preview images. <button class="linkbtn" id="mConnect">Connect GitHub</button></span></div>` : ''}
+    <div class="keynote" style="background:#E6E9F1;color:var(--ink);border-left-color:var(--navy)"><span>ⓘ</span><span>No account needed. Your boards are saved in this browser, and you can save any board as a file on your computer.${connected() ? '' : ' Standard (RSS) search and card photos currently need GitHub sync (optional, in settings); Claude and ChatGPT searches work right away.'}</span></div>
   </div></div>`;
   g.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
     const p = b.dataset.pick;
@@ -1695,8 +1860,9 @@ function keyModal(p) {
 function settingsModal() {
   const s = state.settings;
   $('#layer').innerHTML = `<div class="modal" id="modal"><div class="box">
-    <h2>Connect GitHub</h2>
-    <p>Searches run in your private data repo, and results and boards are saved there. Your token stays in this browser only.</p>
+    <span class="label">optional · advanced</span>
+    <h2>GitHub sync</h2>
+    <p>You don't need this to use the app. Connecting your own GitHub data repo adds Standard (RSS) searches, saved card photos and boards synced across your devices. Your token stays in this browser only.</p>
     <div class="field"><span class="label">Owner</span><input id="sOwner" value="${esc(s.owner)}"></div>
     <div class="field"><span class="label">Data repository</span><input id="sRepo" value="${esc(s.repo)}"></div>
     <div class="field"><span class="label">Personal access token</span><input id="sToken" type="password" value="${esc(s.token)}" placeholder="github_pat_…">
@@ -1757,7 +1923,17 @@ function bind() {
   if ($('#goBtn')) $('#goBtn').onclick = startSearch;
   if ($('#playBtn')) $('#playBtn').onclick = startSearch;
   ['#openSettings', '#openSettings2'].forEach(sel => { const el = $(sel); if (el) el.onclick = e => { e.preventDefault(); settingsModal(); }; });
-  app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openRunById(b.dataset.open));
+  app.querySelectorAll('[data-open]').forEach(b => { b.onclick = e => { if (e.target.closest('[data-rmrun]')) return; openRunById(b.dataset.open); }; b.onkeydown = e => { if (e.key === 'Enter') openRunById(b.dataset.open); }; });
+  app.querySelectorAll('[data-rmrun]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const r = state.localList.find(x => x.id === b.dataset.rmrun);
+    if (!confirmInline(b, 'Remove?')) return;
+    await deleteRunLocal(b.dataset.rmrun); toast(`Removed “${r?.query || 'board'}” from this browser`); refreshLocalList();
+  });
+  if ($('#openFile')) $('#openFile').onclick = openBoardFile;
+  if ($('#switchMode')) $('#switchMode').onclick = () => modeGate();
+  ['#saveFile', '#saveFile2'].forEach(id => { if ($(id)) $(id).onclick = () => saveBoardFile(false); });
+  if ($('#fileLoc')) $('#fileLoc').onclick = () => saveBoardFile(true);
   if ($('#cancelSearch')) $('#cancelSearch').onclick = () => { state.searching = null; render(); };
   app.querySelectorAll('[data-goview]').forEach(b => b.onclick = () => { state.view = b.dataset.goview; render(); });
 
@@ -1821,9 +1997,11 @@ $('#toTop').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#layer').innerHTML) { $('#layer').innerHTML = ''; if (!$('#modeModal')) render(); } });
 // Belt and braces: drop the key from memory when the page is closed or hidden for good.
 window.addEventListener('pagehide', () => { sessionKey = ''; });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && state.run && !state.run.demo && state.view !== 'search') { e.preventDefault(); saveBoardFile(false); } });
 
 // ---------- boot ----------
 (async function boot() {
+  migrateLegacyStorage().then(refreshLocalList);
   try { localStorage.removeItem('is:apiKey'); } catch {}
   if (state.brief.trim()) applySuggestions({ keepFocus: false });
   render();

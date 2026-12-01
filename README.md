@@ -7,31 +7,18 @@ A landscape-survey tool for designers. Describe what you're looking for, pick th
 
 ## How it works
 
-```
- ┌──────────────────────────┐      1. "Search" button       ┌─────────────────────────────────────┐
- │  Web app (this repo)     │ ───── starts a GitHub ──────▶ │  inspirational-search-data (private)│
- │  GitHub Pages, public    │       Action via the API      │                                     │
- │  – search box + sites    │                               │  .github/workflows/search.yml       │
- │  – Kanban board          │ ◀──── 3. app polls for ────── │  scripts/search.mjs                 │
- │  – dashboard             │       results/<id>.json       │    • RSS search                     │
- │  (no secrets in code)    │                               │    • preview images for AI results  │
- └──────────────────────────┘ ───── 4. saves board ──────▶ │    • grabs each page's preview image│
-                                    boards/<id>.json        │  2. commits results/<id>.json       │
-                                                            └─────────────────────────────────────┘
-```
+Open the link and use it. There's no account, sign-up or token, just like [Ghant](https://blastpheem.github.io/ghant/).
 
-- **AI searches** (Claude or ChatGPT) run in your browser with your own key, held in memory only.
-- **This repo** holds only the web page. It is public so GitHub Pages can host it for free, and it contains no data or keys.
-- **`inspirational-search-data`** is private. It holds the search engine (a GitHub Action) and everything you produce: search results, board layouts, notes and dashboard selections.
-- The browser talks to GitHub directly using a personal access token that you paste into **Settings**. It is stored only in your browser.
+- **Searching:** pick **Claude** or **ChatGPT** on the start screen and paste your own API key. The key stays in that tab's memory only and is never saved.
+- **Saving:** every search and board (card moves, lens tags, selections, notes, dashboard) is saved automatically **in your browser** and listed under **Your boards**.
+- **Files:** **Save to file…** writes the board to a `.isearch.json` file you choose. In Chrome and Edge, later changes save to that file automatically (Ctrl/Cmd+S also saves). In other browsers it downloads the file. **Open a board file…** brings a saved board back, on any computer.
+- **Hosting:** GitHub Pages hosts only the app code. Nobody's boards or keys are stored there.
 
-## Setup (about 5 minutes)
-
-1. **Turn on GitHub Pages** for this repo: *Settings → Pages → Build and deployment → Source: Deploy from a branch → `main` / `(root)` → Save*. The app appears at the URL above within a minute or two.
-2. **Create a token** at https://github.com/settings/personal-access-tokens/new
-   - Repository access: *Only select repositories* → `inspirational-search-data`
-   - Permissions: **Actions: Read and write**, **Contents: Read and write**
-3. Open the app → **Settings** → paste the token → **Save & test**.
+### Optional: GitHub sync (advanced)
+**Settings → GitHub sync** connects your own private data repo (`inspirational-search-data`) with a fine-grained token (Contents and Actions: read and write). It adds:
+- **Standard (RSS)** searches, run as a GitHub Action
+- **card photos**, downloaded and saved as small WebP files in the repo
+- boards synced across your devices
 
 ## Choosing how to search
 
