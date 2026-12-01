@@ -488,9 +488,22 @@ const SITE_GROUPS = [
     { n: 'Yatzer', d: 'yatzer.com', o: 'Greece', f: 'Artistic interiors, furniture and luxury aesthetics' },
     { n: 'Casa Vogue Brasil', d: 'casavogue.globo.com', o: 'Brazil', f: 'Brazilian architecture, interiors and material trends' },
   ] },
+  { key: 'nature', title: 'Nature-inspired, biomimicry & computational design', blurb: 'Beyond visual inspiration: how natural structures, biological mechanisms, organic geometries and generative design can shape product aesthetics, engineering, material development and function.', sites: [
+    { n: 'AskNature', d: 'asknature.org', o: 'USA', f: 'Biological mechanisms, functional inspiration and biomimicry', s: 1 },
+    { n: 'Parametric Architecture', d: 'parametric-architecture.com', o: 'International', f: 'Organic geometries, computational design and generative architecture', s: 1 },
+    { n: 'OXMAN', d: 'oxman.com', o: 'USA', f: 'Material ecology, biological structures and futuristic design', s: 1 },
+    { n: 'Zygote Quarterly', d: 'zqjournal.org', o: 'International', f: 'Biological inspiration, nature photography and design research' },
+    { n: 'Nervous System', d: 'n-e-r-v-o-u-s.com', o: 'USA', f: 'Generative product design, organic patterns and 3D printing', s: 1 },
+    { n: 'ICD – University of Stuttgart', d: 'icd.uni-stuttgart.de', o: 'Germany', f: 'Biomimetic structures, computational fabrication and lightweight engineering' },
+    { n: 'Exploration Architecture', d: 'exploration-architecture.com', o: 'UK', f: 'Biomimetic architecture, natural structures and regenerative design' },
+    { n: 'Festo – Bionic Learning Network', d: 'festo.com', o: 'Germany', f: 'Bio-inspired engineering, mechanisms, robotics and movement', s: 1,
+      ai: 'only its Bionic Learning Network research projects (bio-inspired engineering, mechanisms, robotics, movement); ignore product catalogue and corporate pages' },
+    { n: 'Materiom', d: 'materiom.org', o: 'International', f: 'Bio-based materials, sustainable CMF and material development' },
+    { n: 'Biodesign Challenge', d: 'biodesignchallenge.org', o: 'USA / Global', f: 'Experimental materials, biotechnology and future product concepts' },
+  ] },
 ];
 const DEFAULT_SITES = SITE_GROUPS.flatMap(g => g.sites.map(x => ({
-  domain: x.d, name: x.n, origin: x.o, focus: x.f, on: !!x.s, star: !!x.s, paywall: !!x.p, group: g.key,
+  domain: x.d, name: x.n, origin: x.o, focus: x.f, ai: x.ai || '', on: !!x.s, star: !!x.s, paywall: !!x.p, group: g.key,
 })));
 
 // ---------- design lenses: a cross-industry taxonomy for tagging each find ----------
@@ -588,7 +601,8 @@ const primaryLens = item => state.board?.lensPrimary?.[item.id] || lensesOf(item
 // Which discipline a source belongs to — powers the cross-industry map.
 const DISCIPLINES = [
   { key: 'id', label: 'Industrial & product' }, { key: 'cmf', label: 'CMF' },
-  { key: 'auto', label: 'Automotive' }, { key: 'interior', label: 'Interior & architecture' }, { key: 'other', label: 'Other' },
+  { key: 'auto', label: 'Automotive' }, { key: 'interior', label: 'Interior & architecture' },
+  { key: 'nature', label: 'Nature & computational' }, { key: 'other', label: 'Other' },
 ];
 function disciplineOf(source) {
   const host = String(source || '').toLowerCase();
@@ -835,7 +849,8 @@ const AI_SYSTEM = 'You are a design research assistant building a landscape surv
 function aiPrompt(query, domains) {
   return `Design brief: "${query}"
 
-Search ONLY these sources: ${domains.join(', ')}.
+Search ONLY these sources (each with what it is best for):
+${domains.map(d => { const x = DEFAULT_SITES.find(s => s.domain === d); return `- ${d}${x ? ` (${x.name}): ${x.ai || x.focus}` : ''}`; }).join('\n')}
 Spread your searches across the sources so each one is covered. Find up to 20 relevant items, newest first where possible.
 Some sources are in Chinese, Japanese, Korean or Portuguese: search them in their own language where that helps, but write every field in English (translate titles).
 Some sources are partly behind a subscription: use what is publicly visible and skip items you cannot see.

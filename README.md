@@ -53,6 +53,6 @@ After an AI search, the results (not the key) are saved to the data repo, and a 
 ## Files
 
 - `index.html` is the whole app (HTML, CSS and JS in one file, no build step).
-- The site library (50 sources in 4 groups: industrial & product design, CMF, automotive, interior/architecture/lifestyle) is `SITE_GROUPS` near the top of the script. Starred sites (`s: 1`) are selected by default; `p: 1` marks sites that are partly subscription-only.
+- The site library (60 sources in 5 groups: industrial & product design, CMF, automotive, interior/architecture/lifestyle, nature-inspired/biomimicry/computational design) is `SITE_GROUPS` near the top of the script. Starred sites (`s: 1`) are selected by default; `p: 1` marks sites that are partly subscription-only.
 - Non-English sources (Chinese, Japanese, Korean, Portuguese) are translated to English in the AI modes. RSS mode can't translate, so it works best on English sites.
 - Models: `AI_MODEL` (Claude, default `claude-sonnet-5-5`) and `OPENAI_MODEL` (default `gpt-6.2-astra`) near the top of the script. Sites you add in the app are saved to `config/settings.json` in the data repo.
