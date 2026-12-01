@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspirational Search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F4F1EA; --card:#FFFDF8; --ink:#161513; --muted:#6B675F; --faint:#9A958A; --line:#DDD8CC; --line2:#E9E5DB;
+  --article:#4F5D75; --product:#D9632B; --cmf:#6F8F4E; --innovation:#3A6EA5; --visual:#B4487A;
+  --serif:'Instrument Serif',Georgia,serif; --sans:Inter,system-ui,-apple-system,Segoe UI,sans-serif;
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit}
+a{color:inherit}
+.hidden{display:none!important}
+
+/* top bar */
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:24px;padding:14px 28px;background:rgba(244,241,234,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{font-family:var(--serif);font-size:24px;letter-spacing:-.01em;white-space:nowrap}
+.brand i{color:var(--product)}
+nav.tabs{display:flex;gap:4px}
+nav.tabs button{border:0;background:none;padding:7px 14px;border-radius:999px;color:var(--muted);font-weight:500}
+nav.tabs button.on{background:var(--ink);color:var(--paper)}
+nav.tabs button:disabled{opacity:.35;cursor:default}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--muted);background:var(--card);white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.pill.live .dot{background:#3c9a5f}
+.iconbtn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:500}
+.iconbtn:hover{border-color:var(--ink)}
+
+main{padding:0 28px 80px}
+.btn{border:0;border-radius:999px;padding:11px 20px;font-weight:600;background:var(--ink);color:var(--paper)}
+.btn:hover{background:#000}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn.sm{padding:7px 14px;font-size:13px}
+.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+
+/* search view */
+.search-wrap{max-width:1040px;margin:0 auto;padding-top:56px}
+h1.hero{font-family:var(--serif);font-weight:400;font-size:clamp(40px,6vw,72px);line-height:1;letter-spacing:-.02em;margin:0 0 22px}
+h1.hero em{color:var(--muted)}
+.brief{width:100%;min-height:96px;resize:vertical;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:18px 20px;font-size:18px;line-height:1.4;outline:none}
+.brief:focus{border-color:var(--ink)}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 40px}
+.examples button{border:1px dashed var(--line);background:none;border-radius:999px;padding:5px 12px;font-size:12px;color:var(--muted)}
+.examples button:hover{border-style:solid;color:var(--ink)}
+.section-head{display:flex;align-items:baseline;gap:14px;margin-bottom:12px}
+.section-head h2{font-family:var(--serif);font-weight:400;font-size:28px;margin:0}
+.section-head .links button{border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;padding:0 4px}
+.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.site{position:relative;display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:12px 14px 12px 40px;transition:border-color .15s}
+.site:hover{border-color:var(--faint)}
+.site.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.site .check{position:absolute;left:14px;top:14px;width:16px;height:16px;border-radius:4px;border:1.5px solid var(--faint)}
+.site.on .check{background:var(--ink);border-color:var(--ink)}
+.site.on .check::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--paper);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.site b{font-weight:600}
+.site small{color:var(--muted);font-size:12px}
+.site .tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin-top:2px}
+.site .rm{position:absolute;right:8px;top:8px;border:0;background:none;color:var(--faint);font-size:16px;line-height:1;padding:2px 4px}
+.site .rm:hover{color:var(--ink)}
+.addsite{display:flex;gap:8px;margin-top:10px}
+.addsite input{flex:1;max-width:420px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:9px 16px;outline:none}
+.addsite input:focus{border-color:var(--ink)}
+.go{display:flex;align-items:center;gap:18px;margin:36px 0 0;padding-top:24px;border-top:1px solid var(--line)}
+.go .hint{color:var(--muted);font-size:13px}
+.recent{margin-top:56px}
+.recent-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.recent-item{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:14px 16px}
+.recent-item:hover{border-color:var(--ink)}
+.recent-item .q{font-family:var(--serif);font-size:19px;line-height:1.15;margin-bottom:6px}
+.recent-item small{color:var(--muted)}
+
+/* progress */
+.progress{max-width:640px;margin:80px auto;text-align:center}
+.progress h2{font-family:var(--serif);font-weight:400;font-size:40px;margin:0 0 6px;line-height:1.05}
+.progress p{color:var(--muted);margin:0 0 28px}
+.steps{display:flex;flex-direction:column;gap:10px;text-align:left;max-width:360px;margin:0 auto 28px}
+.step{display:flex;align-items:center;gap:12px;color:var(--faint)}
+.step .b{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line)}
+.step.active{color:var(--ink)}
+.step.active .b{border-color:var(--ink);border-top-color:transparent;animation:spin 0.9s linear infinite}
+.step.done{color:var(--ink)}
+.step.done .b{background:var(--ink);border-color:var(--ink)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{background:#fff2ee;border:1px solid #f0c4b4;color:#8a2c12;border-radius:var(--r);padding:12px 16px;text-align:left;margin:16px 0}
+
+/* board */
+.board-head{display:flex;align-items:flex-end;gap:24px;padding:28px 0 16px;flex-wrap:wrap}
+.board-head h1{font-family:var(--serif);font-weight:400;font-size:clamp(28px,3.4vw,44px);line-height:1.05;margin:4px 0 0;max-width:900px}
+.meta{color:var(--muted);font-size:13px;margin-top:6px}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.toolbar input,.toolbar select{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;outline:none;font-size:13px}
+.toolbar input{width:240px}
+.toolbar .sel{margin-left:auto;display:flex;align-items:center;gap:10px}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(240px,1fr));gap:14px;overflow-x:auto;padding-bottom:12px}
+.col{background:rgba(255,253,248,.5);border:1px solid var(--line2);border-radius:14px;padding:10px;min-height:300px;transition:background .15s}
+.col.over{background:#ece7da}
+.col-head{display:flex;align-items:center;gap:8px;padding:4px 4px 12px}
+.col-head .sw{width:10px;height:10px;border-radius:3px}
+.col-head b{font-weight:600}
+.col-head span{color:var(--faint);font-size:12px}
+.col-head p{margin:0;color:var(--faint);font-size:11px;flex-basis:100%}
+.cards{display:flex;flex-direction:column;gap:10px}
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s}
+.card:hover{box-shadow:0 6px 20px rgba(22,21,19,.08);transform:translateY(-1px)}
+.card.sel{border-color:var(--ink);box-shadow:0 0 0 1.5px var(--ink)}
+.card.dragging{opacity:.4}
+.thumb{aspect-ratio:16/10;background:#e8e3d8;position:relative;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.ph{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:space-between;padding:10px 12px;color:rgba(255,255,255,.95)}
+.ph .mono{font-family:var(--serif);font-size:34px;line-height:.9}
+.ph .kind{font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.card .body{padding:10px 12px 12px}
+.card .src{font-size:11px;color:var(--muted);display:flex;gap:6px}
+.card .t{font-weight:600;font-size:13.5px;line-height:1.3;margin-top:3px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tick{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(255,255,255,.95);background:rgba(22,21,19,.25);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:0}
+.tick:hover{background:rgba(22,21,19,.5)}
+.card.sel .tick{background:var(--ink);border-color:var(--ink)}
+.card.sel .tick::after{content:"";width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.empty-col{color:var(--faint);font-size:12px;text-align:center;padding:24px 8px;border:1px dashed var(--line);border-radius:var(--r)}
+.log{margin-top:20px;color:var(--muted);font-size:12px}
+.log summary{cursor:pointer}
+.log ul{margin:6px 0 0;padding-left:18px}
+.demo-banner{background:var(--ink);color:var(--paper);border-radius:var(--r);padding:10px 16px;font-size:13px;margin-top:20px;display:flex;gap:12px;align-items:center}
+.demo-banner button{border:1px solid rgba(255,255,255,.3);background:none;color:var(--paper);border-radius:999px;padding:4px 12px;font-size:12px}
+
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(22,21,19,.35);z-index:40}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);background:var(--card);z-index:41;overflow-y:auto;box-shadow:-20px 0 60px rgba(0,0,0,.15)}
+.drawer .hero-img{aspect-ratio:16/10;background:#e8e3d8;position:relative}
+.drawer .hero-img img{width:100%;height:100%;object-fit:cover;display:block}
+.drawer .in{padding:22px 26px 40px}
+.drawer h2{font-family:var(--serif);font-weight:400;font-size:32px;line-height:1.05;margin:8px 0 12px}
+.drawer .close{position:absolute;top:12px;left:12px;z-index:2;border:0;background:rgba(255,253,248,.92);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600}
+.drawer .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.drawer select{border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:var(--card);font-size:12px}
+.drawer p.sum{font-size:15px;line-height:1.55;margin:0 0 12px}
+.why{border-left:3px solid var(--product);padding:4px 0 4px 12px;color:var(--muted);margin:0 0 16px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.tags span{background:var(--paper);border:1px solid var(--line2);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--muted)}
+.drawer textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--paper);outline:none;resize:vertical}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.chip i{width:8px;height:8px;border-radius:2px;display:inline-block}
+
+/* dashboard */
+.dash{max-width:1280px;margin:0 auto}
+.dash-head{padding:40px 0 24px;border-bottom:1px solid var(--ink);display:grid;grid-template-columns:1fr auto;gap:20px;align-items:end}
+.dash-title{resize:none;overflow:hidden;display:block;margin:6px 0 4px;font-family:var(--serif);font-size:clamp(40px,5.5vw,76px);line-height:.95;letter-spacing:-.02em;border:0;background:none;outline:none;width:100%;padding:0}
+.dash-title:focus{background:rgba(0,0,0,.03)}
+.dash-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);border-bottom:1px solid var(--line)}
+.stat{padding:18px 16px 18px 0}
+.stat+.stat{padding-left:16px;border-left:1px solid var(--line)}
+.stat .n{font-family:var(--serif);font-size:44px;line-height:1}
+.stat .l{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:4px}
+.dash h3{font-family:var(--serif);font-weight:400;font-size:30px;margin:44px 0 14px;display:flex;align-items:center;gap:12px}
+.dash h3 .count{font-family:var(--sans);font-size:12px;color:var(--muted)}
+.mood{columns:4 240px;column-gap:12px}
+.mood figure{break-inside:avoid;margin:0 0 12px;background:var(--card);border-radius:var(--r);overflow:hidden;border:1px solid var(--line2);position:relative;cursor:pointer}
+.mood figure img{width:100%;display:block}
+.mood figure .ph{position:relative;aspect-ratio:4/3}
+.mood figcaption{padding:8px 12px 10px;font-size:12px}
+.mood figcaption b{display:block;font-size:13px;line-height:1.3}
+.mood figcaption span{color:var(--muted)}
+.mood figure .catbar{position:absolute;left:0;top:0;bottom:0;width:3px}
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.entry{display:grid;grid-template-columns:120px 1fr;gap:14px;background:var(--card);border:1px solid var(--line2);border-radius:var(--r);padding:12px}
+.entry .thumb{aspect-ratio:1;border-radius:8px}
+.entry b{display:block;line-height:1.3}
+.entry .ph .kind{display:none}
+.entry .ph .mono{font-size:28px}
+.entry p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.entry .note{margin-top:6px;font-size:12.5px;color:var(--ink);background:#fbf3d8;border-radius:6px;padding:4px 8px}
+.entry a{font-size:12px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar{display:grid;grid-template-columns:150px 1fr 30px;gap:10px;align-items:center;font-size:13px}
+.bar .track{height:10px;background:var(--line2);border-radius:999px;overflow:hidden}
+.bar .fill{height:100%;background:var(--ink);border-radius:999px}
+.bar .v{text-align:right;color:var(--muted)}
+.cloud{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+.cloud span{font-family:var(--serif);line-height:1.1}
+.empty{max-width:520px;margin:100px auto;text-align:center;color:var(--muted)}
+.empty h2{font-family:var(--serif);font-weight:400;color:var(--ink);font-size:36px;margin:0 0 8px}
+
+/* settings modal */
+.modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:50;background:rgba(22,21,19,.4);padding:20px}
+.modal .box{background:var(--card);border-radius:16px;max-width:520px;width:100%;padding:26px 28px;max-height:90vh;overflow:auto}
+.modal h2{font-family:var(--serif);font-weight:400;font-size:32px;margin:0 0 6px}
+.modal p{color:var(--muted);margin:0 0 18px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.field input{border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--paper);outline:none}
+.field input:focus{border-color:var(--ink)}
+.field small{color:var(--faint);font-size:12px}
+.modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;align-items:center}
+.modal .status{margin-right:auto;font-size:12px;color:var(--muted)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:13px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+
+@media (max-width:900px){
+  header.top{padding:12px 16px;gap:12px;flex-wrap:wrap}
+  main{padding:0 16px 60px}
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .two{grid-template-columns:1fr}
+  .dash-head{grid-template-columns:1fr}
+}
+@media print{
+  header.top,.dash-actions,.toast{display:none!important}
+  body{background:#fff}
+  main{padding:0}
+  .mood figure,.entry{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Inspirational <i>Search</i></div>
+  <nav class="tabs">
+    <button data-view="search">Search</button>
+    <button data-view="board">Board</button>
+    <button data-view="dashboard">Dashboard</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="pill" id="connPill"><span class="dot"></span><span id="connText">Demo mode</span></span>
+  <button class="iconbtn" id="settingsBtn">Settings</button>
+</header>
+<main id="app"></main>
+<div id="layer"></div>
+
+<script>
+/* =========================================================
+   Inspirational Search — single-file web app
+   Data lives in a GitHub repo (results/, boards/, config/).
+   Searches run as a GitHub Action in that repo.
+   ========================================================= */
+
+const CATS = [
+  { key: 'article',    label: 'Articles',          hint: 'News, opinion, trend pieces' },
+  { key: 'product',    label: 'Product releases',  hint: 'Launches, collections, editions' },
+  { key: 'cmf',        label: 'CMF',               hint: 'Colour, material, finish' },
+  { key: 'innovation', label: 'Innovations',       hint: 'Tech, research, prototypes' },
+  { key: 'visual',     label: 'Visual inspiration',hint: 'Installations, concepts, campaigns' },
+];
+const CAT = Object.fromEntries(CATS.map(c => [c.key, c]));
+
+const DEFAULT_SITES = [
+  { domain: 'dezeen.com',          name: 'Dezeen',          focus: 'Design news',        on: true },
+  { domain: 'designboom.com',      name: 'designboom',      focus: 'Design news',        on: true },
+  { domain: 'yankodesign.com',     name: 'Yanko Design',    focus: 'Products & concepts',on: true },
+  { domain: 'core77.com',          name: 'Core77',          focus: 'Industrial design',  on: true },
+  { domain: 'materialdistrict.com',name: 'MaterialDistrict',focus: 'Materials / CMF',    on: true },
+  { domain: 'design-milk.com',     name: 'Design Milk',     focus: 'Products & interiors',on: true },
+  { domain: 'wallpaper.com',       name: 'Wallpaper*',      focus: 'Design & culture',   on: false },
+  { domain: 'newatlas.com',        name: 'New Atlas',       focus: 'Innovation & tech',  on: true },
+  { domain: 'trendhunter.com',     name: 'Trend Hunter',    focus: 'Trends',             on: false },
+  { domain: 'behance.net',         name: 'Behance',         focus: 'Visual work',        on: false },
+  { domain: 'ifdesign.com',        name: 'iF Design',       focus: 'Award winners',      on: false },
+  { domain: 'red-dot.org',         name: 'Red Dot',         focus: 'Award winners',      on: false },
+  { domain: 'kickstarter.com',     name: 'Kickstarter',     focus: 'New products',       on: false },
+  { domain: 'pantone.com',         name: 'Pantone',         focus: 'Colour',             on: false },
+];
+
+const EXAMPLES = [
+  'Bio-based materials and soft-touch finishes for portable audio',
+  'Translucent and frosted plastics in small kitchen appliances',
+  'Modular, repairable consumer electronics launched this year',
+  'Recycled textiles used as hard surfaces',
+];
+
+// ---------- demo data (real items from a sample search, Dec 2026) ----------
+const DEMO = {
+  id: 'demo', demo: true,
+  query: 'Sustainable and bio-based materials for consumer products',
+  sites: ['dezeen.com','designboom.com','materialdistrict.com','yankodesign.com'],
+  createdAt: '2026-12-01T15:00:00Z', mode: 'sample', status: 'ok',
+  notes: ['Sample board gathered by hand to show the layout. Connect GitHub in Settings to run live searches.'],
+  items: [
+    { id:'d01', title:'Arda transforms beer waste into plastic-free faux leather', url:'https://dezeen.com/2026/02/18/arda-plastic-free-leather-material-beer-waste-technology', source:'dezeen.com', date:'2026-02-18', category:'cmf', summary:'A London start-up modifies the proteins in brewer\'s spent grain to make a leather alternative with no plastic binders, shown as debossed card wallets.', tags:['biomaterial','leather alternative','food waste'], why:'Plastic-free leather substitute with a surface that takes debossing.', image:'https://static.dezeen.com/uploads/2026/02/new-grain-arda-biomaterials-technology_dezeen_2364_col_2-852x568.jpg' },
+    { id:'d02', title:'Other Matter launches bio-leather made from single-use signage', url:'https://www.dezeen.com/tag/bioplastics', source:'dezeen.com', date:'2026-06-10', category:'cmf', summary:'The studio recycles its petrochemical-free signage film into an upholstery material, shown at 3 Days of Design.', tags:['upholstery','bio-leather','circular'], why:'Upholstery-grade surface made from a second-life material.', image:'' },
+    { id:'d03', title:'Carbon Cell makes a plastic-free alternative to polystyrene', url:'https://www.dezeen.com/?p=2256050', source:'dezeen.com', date:'2025-10-01', category:'innovation', summary:'A patent-pending foam made from carbon-negative biochar and natural binders, pitched as a drop-in replacement for expanded foams.', tags:['foam','biochar','packaging'], why:'Could replace EPS in protective packaging and inserts.', image:'' },
+    { id:'d04', title:'Lucifer Lighting puts recycled ocean-plastic lights into mass production', url:'https://www.dezeen.com/tag/recycled/', source:'dezeen.com', date:'2026-05-28', category:'product', summary:'A lighting brand scales recycled ocean plastic from a one-off into a production fixture range.', tags:['lighting','ocean plastic','mass production'], why:'Evidence that recycled-plastic housings work at production scale.', image:'' },
+    { id:'d05', title:'Meltable wax lamps by Baguette Studio can be endlessly remade', url:'https://www.dezeen.com/tag/recycled/', source:'dezeen.com', date:'2026-06-01', category:'product', summary:'Wax lampshades are made on a custom rotational-moulding machine and can be melted down and re-cast with no material loss.', tags:['wax','rotational moulding','lighting'], why:'A closed-loop material story that customers can see.', image:'' },
+    { id:'d06', title:'Bolete chairs by Patricia Urquiola for Andreu World in BIO thermopolymer', url:'https://www.dezeen.com/tag/biodegradable-materials/', source:'dezeen.com', date:'2026-03-02', category:'product', summary:'Andreu World updates the Bolete chairs with a thermopolymer produced by microorganisms that the brand says is biodegradable.', tags:['furniture','biopolymer','injection moulding'], why:'A biopolymer moulded into a commercial furniture product.', image:'' },
+    { id:'d07', title:'Growink: a bio-ink that prints with fungal pigments', url:'https://www.dezeen.com/tag/biodegradable-materials/', source:'dezeen.com', date:'2026-02-18', category:'cmf', summary:'A Central Saint Martins graduate replaces petroleum-based dyes with pigments grown by fungi.', tags:['pigment','colour','print'], why:'A bio-based route to colour and graphics.', image:'' },
+    { id:'d08', title:'Mimmik Tile by Front and Biomason', url:'https://www.dezeen.com/tag/biofabrication/', source:'dezeen.com', date:'2026-06-05', category:'cmf', summary:'A low-carbon, concrete-like floor tile strengthened by bacteria instead of kiln firing.', tags:['biofabrication','tile','low carbon'], why:'Grown mineral surfaces as a stone or ceramic alternative.', image:'' },
+    { id:'d09', title:'The New Raw turns harbour ropes into Buoy public seating', url:'https://www.dezeen.com/?p=2377271', source:'dezeen.com', date:'2026-10-01', category:'visual', summary:'Discarded maritime ropes from Rotterdam\'s harbour are turned into sculptural public seats; public-vote winner for sustainable design of the year.', tags:['3D printing','recycled rope','public furniture'], why:'A strong visual language for recycled polymer.', image:'' },
+    { id:'d10', title:'Olo Table in Polygood Oyster panels', url:'https://www.dezeen.com/?p=2229044', source:'dezeen.com', date:'2025-09-01', category:'cmf', summary:'Panels made entirely from recycled fridge and electronics plastics are thermoformed into a precise, sculptural table.', tags:['recycled plastic','thermoforming','e-waste'], why:'Shows how refined recycled e-waste plastic can look.', image:'' },
+    { id:'d11', title:'SMALLrevolution\'s traceable recycling keeps a material\'s glow', url:'https://www.designboom.com/?p=1215421', source:'designboom.com', date:'2026-11-01', category:'innovation', summary:'Recycled aircraft safety strips become furniture that keeps its photoluminescent glow; second place in the designboom special prize at the Seoul Design Award.', tags:['traceability','photoluminescent','circular design'], why:'Keeps a material\'s history visible as a feature.', image:'' },
+    { id:'d12', title:'Ecopixel translates children\'s drawings into recycled plastic objects', url:'https://www.designboom.com/design/ecopixel-children-drawings-functional-recycled-plastic-objects/', source:'designboom.com', date:'2026-04-25', category:'visual', summary:'Shown at Galleria Rossana Orlandi after Milan Design Week, children\'s sketches are produced industrially in recycled plastic.', tags:['recycled plastic','Milan 2026','playful form'], why:'Expressive, colourful recycled-plastic surfaces.', image:'' },
+    { id:'d13', title:'designboom\'s top 10 design products and material applications of 2025', url:'https://www.designboom.com/design/top-10-design-objects-materials-2025-12-30-2025/', source:'designboom.com', date:'2025-12-30', category:'article', summary:'A year-end roundup that sees material experiments moving towards biology and technology, including a gaming device grown from bacteria and yeast.', tags:['roundup','biohybrid','2025'], why:'Quick overview of where material experiments are heading.', image:'https://static.designboom.com/wp-content/uploads/2025/12/biohybrid-gaming-device-designboom-818-1.jpg' },
+    { id:'d14', title:'Compostable fungal circuit boards offer a circular alternative to PCBs', url:'https://materialdistrict.com/channel/concept/', source:'materialdistrict.com', date:'2026-07-13', category:'innovation', summary:'A mycelium-based substrate replaces the fibreglass in conventional circuit boards so it can be composted at end of life.', tags:['mycelium','electronics','compostable'], why:'Directly relevant to consumer electronics internals.', image:'' },
+    { id:'d15', title:'Living algae biocells offer an alternative to disposable batteries', url:'https://materialdistrict.com/channel/concept/', source:'materialdistrict.com', date:'2026-07-30', category:'innovation', summary:'Concept cells that use living algae to produce small amounts of power for low-draw devices.', tags:['algae','energy','concept'], why:'A speculative direction for low-power products.', image:'' },
+    { id:'d16', title:'Multistable knitted textiles snap between different shapes', url:'https://materialdistrict.com/channel/concept/', source:'materialdistrict.com', date:'2026-07-31', category:'cmf', summary:'Knit structures engineered to click between stable forms without hinges or mechanisms.', tags:['knit','textile','shape-shifting'], why:'Soft goods that change shape without hardware.', image:'' },
+    { id:'d17', title:'Wood-derived celluplastic combines high performance with circularity', url:'https://materialdistrict.com/', source:'materialdistrict.com', date:'2026-08-11', category:'cmf', summary:'A cellulose-based plastic from wood that aims to match engineering plastics while staying recyclable.', tags:['cellulose','bioplastic','engineering plastic'], why:'A possible bio-based option for rigid housings.', image:'' },
+    { id:'d18', title:'Why designers are using cork for everything in 2026', url:'https://www.yankodesign.com/2026/08/15/why-designers-are-suddenly-using-cork-for-everything-in-2026/amp/', source:'yankodesign.com', date:'2026-08-15', category:'article', summary:'Looks at cork\'s comeback: light, durable, renewable, and with a warm texture that suits products and interiors.', tags:['cork','natural materials','trend'], why:'Warm, tactile natural surfaces are trending.', image:'' },
+    { id:'d19', title:'From paper furniture to denim plates: 5 ways to rethink scrap material', url:'https://www.yankodesign.com/2026/10/16/from-paper-furniture-to-denim-plates-5-ways-to-rethink-scrap-material/amp/', source:'yankodesign.com', date:'2026-10-16', category:'visual', summary:'Five projects that treat waste as the material, from Milan\'s Paper Log exhibition to denim pressed into tableware.', tags:['upcycling','denim','paper'], why:'Visible-origin surfaces where the old material stays readable.', image:'' },
+    { id:'d20', title:'Flek Pure: a translucent terrazzo-like panel from 100% recycled material', url:'https://www.yankodesign.com/author/jc/page/192/', source:'yankodesign.com', date:'', category:'cmf', summary:'A recycled sheet material with a terrazzo-style fleck pattern that lets light through.', tags:['terrazzo','translucent','recycled'], why:'A speckled, translucent finish from waste plastic.', image:'' },
+  ],
+};
+
+// ---------- utilities ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => /^https?:\/\//i.test(String(u || '')) ? String(u) : '';
+const normDomain = s => String(s||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/[?#].*$/,'').replace(/\/+$/,'');
+const hashNum = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const fmtDate = d => { if (!d) return ''; const x = new Date(d + (d.length === 10 ? 'T12:00:00' : '')); return isNaN(x) ? '' : x.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('is:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('is:' + k, JSON.stringify(v)); } catch {} },
+};
+function toast(msg, ms = 2600) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+// Placeholder tile for items without an image: a colour field keyed to the item, with a source monogram.
+function placeholder(item) {
+  const h = (hashNum(item.source) % 360 + hashNum(item.title) % 140) % 360;
+  const h2 = (h + 40 + hashNum(item.title) % 60) % 360;
+  const mono = (item.source || '?').replace(/\..*$/, '').slice(0, 2);
+  return `<div class="ph" style="background:linear-gradient(135deg,hsl(${h} 32% 42%),hsl(${h2} 38% 62%))"><span class="mono">${esc(mono.charAt(0).toUpperCase() + mono.slice(1))}</span><span class="kind">${esc(CAT[state.board ? catOf(item) : item.category]?.label || '')}</span></div>`;
+}
+function thumbHtml(item) {
+  const src = safeUrl(item.image);
+  return src
+    ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{innerHTML:window.__ph(${esc(JSON.stringify(item.id))})}).firstChild)">`
+    : placeholder(item);
+}
+window.__ph = id => { const it = state.run?.items.find(i => i.id === id); return it ? placeholder(it) : ''; };
+
+// ---------- state ----------
+const state = {
+  view: 'search',
+  settings: store.get('settings', { owner: 'Blastpheem', repo: 'inspirational-search-data', token: '' }),
+  customSites: store.get('customSites', []),
+  siteOn: store.get('siteOn', null),
+  brief: store.get('brief', ''),
+  run: null,          // current results object
+  board: null,        // { runId, placement:{id:cat}, selected:[ids], notes:{id:text}, dashTitle }
+  boardSha: null,
+  filter: { text: '', source: '' },
+  recent: null,
+  searching: null,    // { runId, started, step, error, runUrl }
+  openItem: null,
+};
+const connected = () => !!(state.settings.token && state.settings.owner && state.settings.repo);
+function allSites() {
+  const on = state.siteOn || Object.fromEntries(DEFAULT_SITES.map(s => [s.domain, s.on]));
+  return [
+    ...DEFAULT_SITES.map(s => ({ ...s, on: !!on[s.domain] })),
+    ...state.customSites.map(d => ({ domain: d, name: d, focus: 'Added by you', custom: true, on: on[d] !== false })),
+  ];
+}
+function setSiteOn(domain, val) {
+  const on = Object.fromEntries(allSites().map(s => [s.domain, s.on]));
+  on[domain] = val; state.siteOn = on; store.set('siteOn', on);
+}
+
+// ---------- GitHub API ----------
+const GH = 'https://api.github.com';
+async function gh(path, opts = {}) {
+  const res = await fetch(GH + path, {
+    ...opts,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      Authorization: 'Bearer ' + state.settings.token,
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(opts.headers || {}),
+    },
+    cache: 'no-store',
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    let msg = res.status + ' ' + res.statusText;
+    try { msg = (await res.json()).message || msg; } catch {}
+    throw new Error(`GitHub: ${msg}`);
+  }
+  return res.status === 204 ? true : res.json();
+}
+const repoPath = p => `/repos/${encodeURIComponent(state.settings.owner)}/${encodeURIComponent(state.settings.repo)}${p}`;
+const b64decode = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, '')), c => c.charCodeAt(0)));
+const b64encode = s => { const bytes = new TextEncoder().encode(s); let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
+async function readJson(path) {
+  const f = await gh(repoPath('/contents/' + path));
+  if (!f) return null;
+  return { sha: f.sha, data: JSON.parse(b64decode(f.content)) };
+}
+async function writeJson(path, data, sha, message) {
+  const body = { message, content: b64encode(JSON.stringify(data, null, 2)) };
+  if (sha) body.sha = sha;
+  const r = await gh(repoPath('/contents/' + path), { method: 'PUT', body: JSON.stringify(body) });
+  return r.content.sha;
+}
+
+// ---------- persistence of the board (local always, GitHub when connected) ----------
+function newBoard(run) {
+  return { runId: run.id, placement: {}, selected: [], notes: {}, dashTitle: run.query, updatedAt: new Date().toISOString() };
+}
+async function loadBoard(run) {
+  state.board = store.get('board:' + run.id, null) || newBoard(run);
+  state.boardSha = null;
+  if (connected() && !run.demo) {
+    try {
+      const r = await readJson(`boards/${run.id}.json`);
+      if (r) { state.board = r.data; state.boardSha = r.sha; }
+    } catch (e) { console.warn(e); }
+  }
+}
+let saving = Promise.resolve();
+const pushBoard = debounce(() => {
+  if (!connected() || state.run?.demo) return;
+  const snapshot = JSON.parse(JSON.stringify(state.board));
+  saving = saving.then(async () => {
+    try {
+      state.boardSha = await writeJson(`boards/${snapshot.runId}.json`, snapshot, state.boardSha, `Update board ${snapshot.runId}`);
+    } catch (e) {
+      // sha conflict: refetch and retry once
+      try { const r = await readJson(`boards/${snapshot.runId}.json`); state.boardSha = await writeJson(`boards/${snapshot.runId}.json`, snapshot, r?.sha, `Update board ${snapshot.runId}`); }
+      catch (e2) { toast('Could not save to GitHub: ' + e2.message, 4000); }
+    }
+  });
+}, 1500);
+function saveBoard() {
+  state.board.updatedAt = new Date().toISOString();
+  store.set('board:' + state.board.runId, state.board);
+  pushBoard();
+}
+const catOf = item => state.board?.placement[item.id] || item.category || 'article';
+const isSel = id => state.board?.selected.includes(id);
+function toggleSel(id) {
+  const s = state.board.selected; const i = s.indexOf(id);
+  i >= 0 ? s.splice(i, 1) : s.push(id); saveBoard();
+}
+
+// ---------- searching ----------
+function makeRunId() {
+  const d = new Date(); const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-${Math.random().toString(36).slice(2, 8)}`;
+}
+async function startSearch() {
+  const query = state.brief.trim();
+  const sites = allSites().filter(s => s.on).map(s => s.domain);
+  if (!query) { toast('Type what you are looking for first'); $('#brief')?.focus(); return; }
+  if (!sites.length) { toast('Pick at least one website'); return; }
+  if (!connected()) { openRun(DEMO); toast('Showing the sample board. Connect GitHub in Settings to search live.', 4000); return; }
+
+  const runId = makeRunId();
+  state.searching = { runId, query, started: Date.now(), step: 1, error: null, runUrl: null };
+  state.view = 'search'; render();
+  try {
+    await gh(repoPath('/actions/workflows/search.yml/dispatches'), {
+      method: 'POST',
+      body: JSON.stringify({ ref: 'main', inputs: { run_id: runId, query, sites: sites.join(',') } }),
+    });
+  } catch (e) {
+    state.searching.error = e.message + ' — check Settings (token needs Actions: read & write on the data repo).';
+    render(); return;
+  }
+  poll(runId);
+}
+async function poll(runId) {
+  const s = state.searching;
+  if (!s || s.runId !== runId) return;
+  try {
+    // 1) has the result file landed?
+    const r = await readJson(`results/${runId}.json`);
+    if (r) {
+      state.searching = null; state.recent = null;
+      if (r.data.status === 'error') { toast('Search failed: ' + r.data.error, 5000); render(); return; }
+      await openRun(r.data); return;
+    }
+    // 2) otherwise check the Action's progress
+    const runs = await gh(repoPath('/actions/workflows/search.yml/runs?per_page=15&event=workflow_dispatch'));
+    const run = runs?.workflow_runs?.find(w => w.display_title === 'search ' + runId);
+    if (run) {
+      s.runUrl = run.html_url;
+      s.step = run.status === 'completed' ? 3 : 2;
+      if (run.status === 'completed' && run.conclusion !== 'success') {
+        s.error = `The search Action ended with “${run.conclusion}”. Open the run log for details.`;
+        render(); return;
+      }
+    }
+  } catch (e) { console.warn(e); }
+  if (Date.now() - s.started > 12 * 60 * 1000) { s.error = 'Timed out waiting for results.'; render(); return; }
+  if (state.view === 'search') render();
+  setTimeout(() => poll(runId), 5000);
+}
+async function openRun(run) {
+  state.run = run;
+  state.filter = { text: '', source: '' };
+  await loadBoard(run);
+  store.set('lastRun', run.demo ? 'demo' : run.id);
+  state.view = 'board'; render();
+}
+async function openRunById(id) {
+  if (id === 'demo') return openRun(DEMO);
+  try { const r = await readJson(`results/${id}.json`); if (r) return openRun(r.data); toast('Results not found'); }
+  catch (e) { toast(e.message, 4000); }
+}
+async function loadRecent() {
+  if (!connected()) { state.recent = []; return; }
+  try {
+    const list = (await gh(repoPath('/contents/results'))) || [];
+    const files = list.filter(f => f.name.endsWith('.json')).sort((a, b) => b.name.localeCompare(a.name)).slice(0, 9);
+    state.recent = (await Promise.all(files.map(f => readJson('results/' + f.name).then(r => r?.data).catch(() => null)))).filter(Boolean);
+  } catch (e) { state.recent = []; console.warn(e); }
+  if (state.view === 'search') render();
+}
+async function loadCustomSitesFromRepo() {
+  if (!connected()) return;
+  try {
+    const r = await readJson('config/settings.json');
+    if (r?.data?.customSites) {
+      state.customSites = [...new Set([...state.customSites, ...r.data.customSites])];
+      store.set('customSites', state.customSites);
+      if (state.view === 'search') render();
+    }
+  } catch {}
+}
+async function saveCustomSitesToRepo() {
+  store.set('customSites', state.customSites);
+  if (!connected()) return;
+  try { const r = await readJson('config/settings.json'); await writeJson('config/settings.json', { ...(r?.data || {}), customSites: state.customSites }, r?.sha, 'Update custom sites'); }
+  catch (e) { console.warn(e); }
+}
+
+// ---------- views ----------
+function render() {
+  document.querySelectorAll('nav.tabs button').forEach(b => {
+    b.classList.toggle('on', b.dataset.view === state.view);
+    b.disabled = b.dataset.view !== 'search' && !state.run;
+  });
+  $('#connPill').classList.toggle('live', connected());
+  $('#connText').textContent = connected() ? `${state.settings.owner}/${state.settings.repo}` : 'Demo mode';
+  const app = $('#app');
+  if (state.view === 'search') app.innerHTML = state.searching ? viewProgress() : viewSearch();
+  if (state.view === 'board') app.innerHTML = viewBoard();
+  if (state.view === 'dashboard') app.innerHTML = viewDashboard();
+  bind();
+}
+
+function viewSearch() {
+  const sites = allSites();
+  const recent = state.recent;
+  return `<div class="search-wrap">
+    <h1 class="hero">What are you<br><em>looking for?</em></h1>
+    <textarea id="brief" class="brief" placeholder="Describe the brief, e.g. bio-based materials and soft-touch finishes for portable audio products">${esc(state.brief)}</textarea>
+    <div class="examples">${EXAMPLES.map(e => `<button data-ex="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+
+    <div class="section-head"><h2>Where to look</h2>
+      <span class="label">${sites.filter(s => s.on).length} of ${sites.length} selected</span>
+      <span class="links"><button data-all="1">All</button><button data-all="0">None</button></span></div>
+    <div class="sites">${sites.map(s => `
+      <button class="site ${s.on ? 'on' : ''}" data-site="${esc(s.domain)}">
+        <span class="check"></span><b>${esc(s.name)}</b><small>${esc(s.domain)}</small><span class="tag">${esc(s.focus)}</span>
+        ${s.custom ? `<span class="rm" data-rm="${esc(s.domain)}" title="Remove">×</span>` : ''}
+      </button>`).join('')}
+    </div>
+    <form class="addsite" id="addSite"><input id="newSite" placeholder="Add another website, e.g. fastcompany.com or a section like wired.com/category/design"><button class="btn ghost sm">Add site</button></form>
+
+    <div class="go">
+      <button class="btn" id="goBtn">Search ${sites.filter(s => s.on).length} sites →</button>
+      <span class="hint">${connected()
+        ? 'Runs as a GitHub Action in your data repo. Usually takes 1–3 minutes.'
+        : 'Demo mode: this opens a sample board. <a href="#" id="openSettings">Connect GitHub</a> to run live searches.'}</span>
+    </div>
+
+    <div class="recent">
+      <div class="section-head"><h2>Previous searches</h2></div>
+      <div class="recent-list">
+        ${(recent || []).map(r => `<button class="recent-item" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} items · ${r.sites?.length || 0} sites${r.status === 'error' ? ' · failed' : ''}</small></button>`).join('')}
+        <button class="recent-item" data-open="demo"><div class="q">${esc(DEMO.query)}</div><small>Sample board · ${DEMO.items.length} items</small></button>
+      </div>
+      ${connected() && recent === null ? '<p class="meta">Loading…</p>' : ''}
+    </div>
+  </div>`;
+}
+
+function viewProgress() {
+  const s = state.searching;
+  const secs = Math.round((Date.now() - s.started) / 1000);
+  const step = (n, label) => `<div class="step ${s.step > n ? 'done' : s.step === n && !s.error ? 'active' : ''}"><span class="b"></span>${label}</div>`;
+  return `<div class="progress">
+    <span class="label">Searching · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
+    <h2>${esc(s.query)}</h2>
+    <p>You can leave this page; results are saved to your repo and appear under Previous searches.</p>
+    <div class="steps">
+      ${step(1, 'Starting the search on GitHub')}
+      ${step(2, 'Searching the websites and collecting images')}
+      ${step(3, 'Saving results')}
+    </div>
+    ${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}
+    <div style="display:flex;gap:8px;justify-content:center">
+      ${s.runUrl ? `<a class="btn ghost sm" href="${esc(s.runUrl)}" target="_blank" rel="noopener">View run on GitHub ↗</a>` : ''}
+      <button class="btn ghost sm" id="cancelSearch">${s.error ? 'Back' : 'Stop waiting'}</button>
+    </div>
+  </div>`;
+}
+
+function visibleItems() {
+  const t = state.filter.text.toLowerCase();
+  return state.run.items.filter(i =>
+    (!state.filter.source || i.source === state.filter.source) &&
+    (!t || `${i.title} ${i.summary} ${(i.tags || []).join(' ')}`.toLowerCase().includes(t)));
+}
+
+function viewBoard() {
+  const run = state.run;
+  const items = visibleItems();
+  const sources = [...new Set(run.items.map(i => i.source))].sort();
+  const nSel = state.board.selected.length;
+  return `<div>
+    ${run.demo ? `<div class="demo-banner">This is a sample board. Connect GitHub to run your own searches. <button id="openSettings2">Connect</button></div>` : ''}
+    <div class="board-head">
+      <div><span class="label">Landscape · ${run.items.length} finds</span>
+      <h1>${esc(run.query)}</h1>
+      <div class="meta">${fmtDate(run.createdAt?.slice(0,10))} · ${run.sites.length} websites · ${run.mode === 'ai' ? 'AI web search' : run.mode === 'sample' ? 'sample data' : 'RSS feeds'}</div></div>
+    </div>
+    <div class="toolbar">
+      <input id="fText" placeholder="Filter cards…" value="${esc(state.filter.text)}">
+      <select id="fSource"><option value="">All sources</option>${sources.map(s => `<option ${s === state.filter.source ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+      <div class="sel"><span class="meta" style="margin:0">${nSel} selected</span>
+        <button class="btn ghost sm" id="selVisible">Select all shown</button>
+        ${nSel ? `<button class="btn ghost sm" id="selClear">Clear</button>` : ''}
+        <button class="btn sm" id="toDash" ${nSel ? '' : 'disabled'}>Build dashboard →</button></div>
+    </div>
+    <div class="cols">${CATS.map(c => {
+      const list = items.filter(i => catOf(i) === c.key);
+      return `<section class="col" data-col="${c.key}">
+        <div class="col-head"><span class="sw" style="background:var(--${c.key})"></span><b>${c.label}</b><span>${list.length}</span><p>${c.hint}</p></div>
+        <div class="cards">${list.map(cardHtml).join('') || '<div class="empty-col">Drag cards here</div>'}</div>
+      </section>`;
+    }).join('')}</div>
+    ${run.notes?.length ? `<details class="log"><summary>Search log (${run.notes.length})</summary><ul>${run.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
+  </div>`;
+}
+function cardHtml(i) {
+  return `<article class="card ${isSel(i.id) ? 'sel' : ''}" draggable="true" data-card="${esc(i.id)}">
+    <div class="thumb">${thumbHtml(i)}<button class="tick" data-tick="${esc(i.id)}" title="Select for dashboard"></button></div>
+    <div class="body"><div class="src"><span>${esc(i.source)}</span>${i.date ? `<span>· ${fmtDate(i.date)}</span>` : ''}</div>
+    <div class="t">${esc(i.title)}</div></div>
+  </article>`;
+}
+
+function viewDashboard() {
+  const run = state.run;
+  const items = run.items.filter(i => isSel(i.id));
+  if (!items.length) return `<div class="empty"><h2>Nothing selected yet</h2><p>Tick cards on the board to add them to this dashboard.</p><button class="btn" data-goview="board">Back to board</button></div>`;
+  const byCat = CATS.map(c => ({ ...c, items: items.filter(i => catOf(i) === c.key) }));
+  const sources = Object.entries(items.reduce((m, i) => (m[i.source] = (m[i.source] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);
+  const tags = Object.entries(items.flatMap(i => i.tags || []).reduce((m, t) => { const k = t.toLowerCase(); m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 30);
+  const maxTag = tags[0]?.[1] || 1, maxSrc = sources[0]?.[1] || 1;
+  return `<div class="dash">
+    <div class="dash-head">
+      <div><span class="label">Landscape survey · ${fmtDate(new Date().toISOString().slice(0,10))}</span>
+      <textarea class="dash-title" id="dashTitle" rows="1">${esc(state.board.dashTitle || run.query)}</textarea>
+      <div class="meta">Brief: ${esc(run.query)}</div></div>
+      <div class="dash-actions">
+        <button class="btn ghost sm" data-goview="board">← Board</button>
+        <button class="btn ghost sm" id="exportJson">Export JSON</button>
+        <button class="btn ghost sm" id="copyLinks">Copy links</button>
+        <button class="btn sm" id="printDash">Print / PDF</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="n">${items.length}</div><div class="l">Items</div></div>
+      ${byCat.map(c => `<div class="stat"><div class="n">${c.items.length}</div><div class="l"><i style="width:8px;height:8px;border-radius:2px;background:var(--${c.key});display:inline-block"></i>${c.label}</div></div>`).join('')}
+    </div>
+
+    <h3>Moodboard</h3>
+    <div class="mood">${items.map(i => `<figure data-card="${esc(i.id)}"><span class="catbar" style="background:var(--${catOf(i)})"></span>${thumbHtml(i)}<figcaption><b>${esc(i.title)}</b><span>${esc(i.source)}</span></figcaption></figure>`).join('')}</div>
+
+    ${byCat.filter(c => c.items.length).map(c => `
+      <h3><span class="chip"><i style="background:var(--${c.key})"></i></span>${c.label}<span class="count">${c.items.length}</span></h3>
+      <div class="cat-grid">${c.items.map(i => `<div class="entry">
+        <div class="thumb">${thumbHtml(i)}</div>
+        <div><b>${esc(i.title)}</b><p>${esc(i.summary)}</p>
+        ${state.board.notes[i.id] ? `<div class="note">${esc(state.board.notes[i.id])}</div>` : ''}
+        <a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">${esc(i.source)}${i.date ? ' · ' + fmtDate(i.date) : ''} ↗</a></div>
+      </div>`).join('')}</div>`).join('')}
+
+    <div class="two">
+      <div><h3>Recurring themes</h3><div class="cloud">${tags.map(([t, n]) => `<span style="font-size:${14 + 22 * n / maxTag}px;opacity:${.5 + .5 * n / maxTag}">${esc(t)}</span>`).join('') || '<span class="meta">No tags</span>'}</div></div>
+      <div><h3>Sources</h3><div class="bars">${sources.map(([s, n]) => `<div class="bar"><span>${esc(s)}</span><span class="track"><span class="fill" style="display:block;width:${100 * n / maxSrc}%"></span></span><span class="v">${n}</span></div>`).join('')}</div></div>
+    </div>
+  </div>`;
+}
+
+function drawerHtml(i) {
+  return `<div class="scrim" id="scrim"></div>
+  <aside class="drawer">
+    <div class="hero-img">${thumbHtml(i)}<button class="close" id="closeDrawer">✕ Close</button></div>
+    <div class="in">
+      <div class="row"><span class="chip"><i style="background:var(--${catOf(i)})"></i>${esc(CAT[catOf(i)].label)}</span>
+        <span class="meta" style="margin:0">${esc(i.source)}${i.date ? ' · ' + fmtDate(i.date) : ''}</span></div>
+      <h2>${esc(i.title)}</h2>
+      ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ''}
+      ${i.why ? `<p class="why">${esc(i.why)}</p>` : ''}
+      ${i.tags?.length ? `<div class="tags">${i.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+      <div class="row">
+        <a class="btn sm" href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">Open original ↗</a>
+        <button class="btn ghost sm" id="dSel">${isSel(i.id) ? '✓ Selected' : 'Select for dashboard'}</button>
+        <select id="dCat">${CATS.map(c => `<option value="${c.key}" ${catOf(i) === c.key ? 'selected' : ''}>Move to: ${c.label}</option>`).join('')}</select>
+      </div>
+      <div class="field"><span class="label">Your notes</span><textarea id="dNote" placeholder="Why this matters, what to borrow, questions…">${esc(state.board.notes[i.id] || '')}</textarea></div>
+    </div>
+  </aside>`;
+}
+function openDrawer(id) {
+  const i = state.run.items.find(x => x.id === id); if (!i) return;
+  state.openItem = id;
+  $('#layer').innerHTML = drawerHtml(i);
+  const close = () => { $('#layer').innerHTML = ''; state.openItem = null; render(); };
+  $('#scrim').onclick = close; $('#closeDrawer').onclick = close;
+  $('#dSel').onclick = () => { toggleSel(id); $('#dSel').textContent = isSel(id) ? '✓ Selected' : 'Select for dashboard'; };
+  $('#dCat').onchange = e => { state.board.placement[id] = e.target.value; saveBoard(); };
+  $('#dNote').oninput = e => { const v = e.target.value; v ? state.board.notes[id] = v : delete state.board.notes[id]; saveBoard(); };
+}
+
+function settingsModal() {
+  const s = state.settings;
+  $('#layer').innerHTML = `<div class="modal" id="modal"><div class="box">
+    <h2>Connect GitHub</h2>
+    <p>Searches run in your private data repo, and results and boards are saved there. Your token stays in this browser only.</p>
+    <div class="field"><span class="label">Owner</span><input id="sOwner" value="${esc(s.owner)}"></div>
+    <div class="field"><span class="label">Data repository</span><input id="sRepo" value="${esc(s.repo)}"></div>
+    <div class="field"><span class="label">Personal access token</span><input id="sToken" type="password" value="${esc(s.token)}" placeholder="github_pat_…">
+      <small>Fine-grained token, only for the data repo, with <b>Contents: Read and write</b> and <b>Actions: Read and write</b>. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create one ↗</a></small></div>
+    <div class="actions"><span class="status" id="sStatus"></span>
+      ${s.token ? '<button class="btn ghost sm" id="sForget">Disconnect</button>' : ''}
+      <button class="btn ghost sm" id="sCancel">Cancel</button><button class="btn sm" id="sSave">Save & test</button></div>
+  </div></div>`;
+  const close = () => { $('#layer').innerHTML = ''; };
+  $('#sCancel').onclick = close;
+  $('#modal').onclick = e => { if (e.target.id === 'modal') close(); };
+  if ($('#sForget')) $('#sForget').onclick = () => { state.settings.token = ''; store.set('settings', state.settings); state.recent = []; close(); render(); };
+  $('#sSave').onclick = async () => {
+    state.settings = { owner: $('#sOwner').value.trim(), repo: $('#sRepo').value.trim(), token: $('#sToken').value.trim() };
+    $('#sStatus').textContent = 'Testing…';
+    try {
+      const repo = await gh(repoPath(''));
+      if (!repo) throw new Error('Repository not found (or the token cannot see it).');
+      const wf = await gh(repoPath('/actions/workflows/search.yml'));
+      if (!wf) throw new Error('Connected, but .github/workflows/search.yml is missing in that repo.');
+      store.set('settings', state.settings);
+      close(); toast('Connected to ' + repo.full_name);
+      state.recent = null; loadRecent(); loadCustomSitesFromRepo(); render();
+    } catch (e) { $('#sStatus').textContent = e.message; }
+  };
+}
+
+// ---------- event binding ----------
+function bind() {
+  const app = $('#app');
+  const brief = $('#brief');
+  if (brief) brief.oninput = e => { state.brief = e.target.value; store.set('brief', state.brief); };
+  app.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { state.brief = b.dataset.ex; store.set('brief', state.brief); render(); });
+  app.querySelectorAll('[data-site]').forEach(b => b.onclick = e => {
+    if (e.target.dataset.rm) {
+      state.customSites = state.customSites.filter(d => d !== e.target.dataset.rm); saveCustomSitesToRepo(); render(); return;
+    }
+    const s = allSites().find(x => x.domain === b.dataset.site); setSiteOn(s.domain, !s.on); render();
+  });
+  app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { allSites().forEach(s => setSiteOn(s.domain, b.dataset.all === '1')); render(); });
+  const add = $('#addSite');
+  if (add) add.onsubmit = e => {
+    e.preventDefault();
+    const d = normDomain($('#newSite').value);
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/.test(d)) { toast('That does not look like a website address'); return; }
+    if (!allSites().some(s => s.domain === d)) { state.customSites.push(d); setSiteOn(d, true); saveCustomSitesToRepo(); }
+    render();
+  };
+  if ($('#goBtn')) $('#goBtn').onclick = startSearch;
+  ['#openSettings', '#openSettings2'].forEach(sel => { const el = $(sel); if (el) el.onclick = e => { e.preventDefault(); settingsModal(); }; });
+  app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openRunById(b.dataset.open));
+  if ($('#cancelSearch')) $('#cancelSearch').onclick = () => { state.searching = null; render(); };
+  app.querySelectorAll('[data-goview]').forEach(b => b.onclick = () => { state.view = b.dataset.goview; render(); });
+
+  // board
+  const fText = $('#fText');
+  if (fText) fText.oninput = debounce(e => { state.filter.text = e.target.value; render(); const f = $('#fText'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }, 200);
+  if ($('#fSource')) $('#fSource').onchange = e => { state.filter.source = e.target.value; render(); };
+  if ($('#selVisible')) $('#selVisible').onclick = () => { visibleItems().forEach(i => { if (!isSel(i.id)) state.board.selected.push(i.id); }); saveBoard(); render(); };
+  if ($('#selClear')) $('#selClear').onclick = () => { state.board.selected = []; saveBoard(); render(); };
+  if ($('#toDash')) $('#toDash').onclick = () => { state.view = 'dashboard'; render(); window.scrollTo(0, 0); };
+  app.querySelectorAll('[data-card]').forEach(c => {
+    c.onclick = e => {
+      if (e.target.closest('[data-tick]')) { e.stopPropagation(); toggleSel(c.dataset.card); render(); return; }
+      openDrawer(c.dataset.card);
+    };
+    c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.card); c.classList.add('dragging'); };
+    c.ondragend = () => c.classList.remove('dragging');
+  });
+  app.querySelectorAll('[data-col]').forEach(col => {
+    col.ondragover = e => { e.preventDefault(); col.classList.add('over'); };
+    col.ondragleave = () => col.classList.remove('over');
+    col.ondrop = e => {
+      e.preventDefault(); col.classList.remove('over');
+      const id = e.dataTransfer.getData('text/plain');
+      if (id) { state.board.placement[id] = col.dataset.col; saveBoard(); render(); }
+    };
+  });
+
+  // dashboard
+  const dt = $('#dashTitle');
+  if (dt) { const fit = () => { dt.style.height = 'auto'; dt.style.height = dt.scrollHeight + 'px'; }; fit(); dt.oninput = e => { state.board.dashTitle = e.target.value; fit(); saveBoard(); }; }
+  if ($('#printDash')) $('#printDash').onclick = () => window.print();
+  if ($('#exportJson')) $('#exportJson').onclick = () => {
+    const items = state.run.items.filter(i => isSel(i.id)).map(i => ({ ...i, category: catOf(i), note: state.board.notes[i.id] || '' }));
+    const blob = new Blob([JSON.stringify({ title: state.board.dashTitle, brief: state.run.query, exportedAt: new Date().toISOString(), items }, null, 2)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `landscape-${state.run.id}.json` }); a.click();
+  };
+  if ($('#copyLinks')) $('#copyLinks').onclick = async () => {
+    const txt = state.run.items.filter(i => isSel(i.id)).map(i => `${i.title} — ${i.url}`).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Links copied'); } catch { toast('Copy failed'); }
+  };
+}
+
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => { if (!b.disabled) { state.view = b.dataset.view; render(); window.scrollTo(0, 0); } });
+$('#settingsBtn').onclick = settingsModal;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#layer').innerHTML) { $('#layer').innerHTML = ''; render(); } });
+
+// ---------- boot ----------
+(async function boot() {
+  render();
+  if (connected()) { loadRecent(); loadCustomSitesFromRepo(); }
+  else state.recent = [];
+  const last = store.get('lastRun', null);
+  if (location.hash === '#demo') openRun(DEMO);
+  else if (last === 'demo' && !connected()) { /* stay on search */ }
+})();
+</script>
+</body>
+</html>
