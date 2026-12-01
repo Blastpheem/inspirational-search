@@ -207,6 +207,12 @@ img[data-gh]+.ph,img.loading+.ph{z-index:0}
 .sg-actions{display:flex;gap:8px}
 .sg-badge{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--violet);text-transform:lowercase}
 
+/* ---------- nature inspiration types ---------- */
+.typebar{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.typebar .label{margin-right:4px}
+.site .itypes{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.site .itypes i{font-style:normal;font-size:10.5px;font-weight:600;color:#3F6B43;background:#DCE8DC;border-radius:4px;padding:1px 6px}
+
 /* ---------- design lenses ---------- */
 .lensbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
 .lensbar .label{margin-right:6px}
@@ -516,6 +522,17 @@ const SITE_GROUPS = [
     { n: 'Biodesign Challenge', d: 'biodesignchallenge.org', o: 'USA / Global', f: 'Experimental materials, biotechnology and future product concepts' },
   ] },
 ];
+// Nature group: what each site is best used for (from the design team's own mapping).
+const NATURE_TYPES = [
+  { key: 'form',      label: 'Product aesthetics & form language',      sites: ['parametric-architecture.com', 'n-e-r-v-o-u-s.com'], words: 'form forms aesthetic aesthetics shape shapes silhouette sculptural styling' },
+  { key: 'texture',   label: 'Organic textures & surface patterns',     sites: ['oxman.com', 'n-e-r-v-o-u-s.com', 'zqjournal.org'], words: 'texture textures surface surfaces pattern patterns patterning' },
+  { key: 'cmf',       label: 'Color, material & finish',                sites: ['oxman.com', 'materiom.org'], words: 'color material materials finish finishes cmf biomaterial biomaterials' },
+  { key: 'mech',      label: 'Mechanical engineering & functionality',  sites: ['asknature.org', 'festo.com'], words: 'mechanism mechanisms mechanical engineering function functional functionality movement grip gripper robotic robotics hinge' },
+  { key: 'struct',    label: 'Lightweight & efficient structures',      sites: ['icd.uni-stuttgart.de', 'exploration-architecture.com'], words: 'lightweight structure structures structural efficient efficiency lattice strength stiffness' },
+  { key: 'future',    label: 'Future product innovation',               sites: ['biodesignchallenge.org', 'oxman.com'], words: 'future futures speculative innovation innovative concept concepts biotech biotechnology' },
+  { key: 'discovery', label: 'Regular design discovery',                sites: ['parametric-architecture.com', 'asknature.org'], words: '' },
+];
+const typesOf = domain => NATURE_TYPES.filter(t => t.sites.includes(domain));
 const DEFAULT_SITES = SITE_GROUPS.flatMap(g => g.sites.map(x => ({
   domain: x.d, name: x.n, origin: x.o, focus: x.f, ai: x.ai || '', on: !!x.s, star: !!x.s, paywall: !!x.p, group: g.key,
 })));
@@ -536,7 +553,7 @@ const LENSES = [
   { key: 'interior',   label: 'Interior & environment', color: '#6E86A8', subs: ['Home aesthetics', 'Furniture', 'Storage', 'Spatial integration'] },
   { key: 'brand',      label: 'Brand & identity',       color: '#F28C7E', subs: ['Design DNA', 'Visual identity', 'Perceived quality'] },
   { key: 'research',   label: 'Design research',        color: '#5A6072', subs: ['Trend reports', 'Consumer insights', 'Design awards'] },
-  { key: 'nature',     label: 'Nature & computational', color: '#5E8C61', subs: ['Biomimicry', 'Organic geometries', 'Generative design', 'Biological mechanisms'] },
+  { key: 'nature',     label: 'Nature & computational', color: '#5E8C61', subs: ['Biomimicry', 'Bionics', 'Parametric design', 'Generative design', 'Organic geometry', 'Voronoi patterns', 'Cellular structures', 'Lattice structures', 'Morphogenesis', 'Topology optimization', 'Material ecology', 'Structural color', 'Natural textures', 'Biomaterials', 'Adaptive structures', 'Self-cleaning surfaces', 'Fluid dynamics', 'Biophilic design', 'Fractal patterns', 'Natural mechanisms'] },
 ];
 const LENS = Object.fromEntries(LENSES.map(l => [l.key, l]));
 // Keyword rules, used when a find has no AI-assigned lenses (RSS searches, older results).
@@ -589,10 +606,26 @@ const LENS_RULES = [
   ['research', 'Trend reports', /trend|forecast|report|roundup|top 10|best of/],
   ['research', 'Consumer insights', /insight|survey|\bstudy\b|researchers?/],
   ['research', 'Design awards', /award|red dot|if design|good design|winner|longlist|shortlist|prize/],
-  ['nature', 'Biomimicry', /biomimic|bio-inspired|bioinspired|bionic|inspired by nature|nature-inspired|mimics?\b/],
-  ['nature', 'Organic geometries', /organic (form|shape|geometr)|lattice|voronoi|cellular|honeycomb|minimal surface|gyroid|branching|fractal/],
-  ['nature', 'Generative design', /generative|parametric|computational|algorithm|topology optimi|procedural/],
-  ['nature', 'Biological mechanisms', /biolog|organism|living (material|cell)|grown|growing|microorganism|enzyme|self-heal|plant (movement|structure)|animal/],
+  ['nature', 'Bionics', /bionic/],
+  ['nature', 'Biomimicry', /biomimic|bio-inspired|bioinspired|inspired by nature|nature-inspired/],
+  ['nature', 'Parametric design', /parametric/],
+  ['nature', 'Generative design', /generative|algorithmic|procedural/],
+  ['nature', 'Organic geometry', /organic (form|shape|geometr|curve)|biomorphic/],
+  ['nature', 'Voronoi patterns', /voronoi/],
+  ['nature', 'Cellular structures', /cellular|honeycomb|cell structure/],
+  ['nature', 'Lattice structures', /lattice|gyroid|truss/],
+  ['nature', 'Morphogenesis', /morphogen|growth pattern/],
+  ['nature', 'Topology optimization', /topology optimi|topological optimi/],
+  ['nature', 'Material ecology', /material ecology/],
+  ['nature', 'Structural color', /structural colou?r|butterfly wing|morpho butterfl/],
+  ['nature', 'Natural textures', /natural texture|tree bark|leaf vein|skin texture|shark ?skin/],
+  ['nature', 'Biomaterials', /biomaterial|mycelium|bacterial cellulose|chitin|chitosan|algae|bioplastic/],
+  ['nature', 'Adaptive structures', /adaptive|responsive (material|structure|surface)|shape-?changing|morphing|kinetic|4d[- ]print/],
+  ['nature', 'Self-cleaning surfaces', /self-cleaning|lotus effect|superhydrophobic|hydrophobic/],
+  ['nature', 'Fluid dynamics', /fluid dynamic|aerodynamic|hydrodynamic|drag reduction|airflow|\bcfd\b/],
+  ['nature', 'Biophilic design', /biophilic/],
+  ['nature', 'Fractal patterns', /fractal|branching/],
+  ['nature', 'Natural mechanisms', /natural mechanism|biological mechanism|gecko|tendon|muscle|organism|plant movement|seed dispersal/],
 ];
 function tagLenses(item) {
   const text = `${item.title} ${item.summary || ''} ${(item.tags || []).join(' ')} ${item.why || ''}`.toLowerCase();
@@ -603,6 +636,7 @@ function tagLenses(item) {
   return out;
 }
 // Normalise lenses from AI output ({category, sub} with labels) or stored form ({c, s}).
+const SUB_ALIASES = { 'organic geometries': 'Organic geometry', 'biological mechanisms': 'Natural mechanisms', 'structural colour': 'Structural color', 'topology optimisation': 'Topology optimization', 'bionic': 'Bionics', 'biomaterial': 'Biomaterials' };
 function normLenses(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
@@ -611,7 +645,7 @@ function normLenses(list) {
     const l = LENS[cat] || LENSES.find(L => L.label.toLowerCase() === cat || L.label.toLowerCase().replace(/[^a-z]/g, '') === cat.replace(/[^a-z]/g, ''));
     if (!l || out.some(o => o.c === l.key)) continue;
     const sub = String(x?.s || x?.sub || '').toLowerCase().trim();
-    out.push({ c: l.key, s: l.subs.find(s => s.toLowerCase() === sub) || '' });
+    out.push({ c: l.key, s: l.subs.find(s => s.toLowerCase() === sub) || l.subs.find(s => s === SUB_ALIASES[sub]) || '' });
   }
   return out.slice(0, 4);
 }
@@ -662,7 +696,9 @@ function suggestSites(brief) {
   const sites = allSites().filter(s => !s.custom).map(s => {
     const text = `${s.name} ${s.focus}`.toLowerCase().replace(/colour/g, 'color');
     const matched = terms.filter(t => text.includes(stem(t)));
-    return { domain: s.domain, group: s.group, star: s.star, matched, score: matched.length * 3 + (s.star ? 1 : 0) };
+    const typeHits = typesOf(s.domain).flatMap(t => t.words ? terms.filter(tm => t.words.split(' ').some(w => w === tm || stem(w) === stem(tm))) : []);
+    const allMatched = [...new Set([...matched, ...typeHits])];
+    return { domain: s.domain, group: s.group, star: s.star, matched: allMatched, score: matched.length * 3 + typeHits.length * 2.5 + (s.star ? 1 : 0) };
   });
   const signal = Object.values(fieldScore).reduce((a, b) => a + b, 0) + sites.reduce((a, x) => a + x.matched.length, 0);
   if (signal < 1.5) return { domains: new Set(), reasons: {}, lean: [], weak: true };
@@ -673,7 +709,7 @@ function suggestSites(brief) {
   const total = fields.reduce((a, f) => a + weight[f], 0);
   const SLOTS = 14, picked = [];
   const byField = Object.fromEntries(fields.map(f => [f, sites.filter(x => x.group === f).sort((a, b) => b.score - a.score)]));
-  const quota = Object.fromEntries(fields.map(f => [f, Math.min(byField[f].length, Math.max(f === 'id' ? 3 : 0, Math.round(SLOTS * weight[f] / total)))]));
+  const quota = Object.fromEntries(fields.map(f => [f, Math.min(byField[f].length, 6, Math.max(f === 'id' ? 3 : 0, Math.round(SLOTS * weight[f] / total)))]));
   fields.forEach(f => picked.push(...byField[f].slice(0, quota[f])));
   // any site whose own focus text matches the brief directly is always worth including
   sites.filter(x => x.matched.length && !picked.includes(x)).sort((a, b) => b.score - a.score).slice(0, 4).forEach(x => picked.push(x));
@@ -930,7 +966,7 @@ async function writeJson(path, data, sha, message) {
 function newBoard(run) {
   return { runId: run.id, placement: {}, selected: [], notes: {}, lenses: {}, lensPrimary: {}, dashTitle: run.query, dashGroup: 'type', updatedAt: new Date().toISOString() };
 }
-function upgradeBoard(b) { b.lenses = b.lenses || {}; b.lensPrimary = b.lensPrimary || {}; b.dashGroup = b.dashGroup || 'type'; return b; }
+function upgradeBoard(b) { b.lenses = Object.fromEntries(Object.entries(b.lenses || {}).map(([k, v]) => [k, normLenses(v)])); b.lensPrimary = b.lensPrimary || {}; b.dashGroup = b.dashGroup || 'type'; return b; }
 async function loadBoard(run) {
   state.board = upgradeBoard(store.get('board:' + run.id, null) || newBoard(run));
   state.boardSha = null;
@@ -1011,7 +1047,7 @@ function aiPrompt(query, domains) {
   return `Design brief: "${query}"
 
 Search ONLY these sources (each with what it is best for):
-${domains.map(d => { const x = DEFAULT_SITES.find(s => s.domain === d); return `- ${d}${x ? ` (${x.name}): ${x.ai || x.focus}` : ''}`; }).join('\n')}
+${domains.map(d => { const x = DEFAULT_SITES.find(s => s.domain === d); const ty = typesOf(d).map(t => t.label).join('; '); return `- ${d}${x ? ` (${x.name}): ${x.ai || x.focus}${ty ? `. Use it for: ${ty}` : ''}` : ''}`; }).join('\n')}
 Spread your searches across the sources so each one is covered. Find up to 20 relevant items, newest first where possible.
 Some sources are in Chinese, Japanese, Korean or Portuguese: search them in their own language where that helps, but write every field in English (translate titles).
 Some sources are partly behind a subscription: use what is publicly visible and skip items you cannot see.
@@ -1029,7 +1065,7 @@ ${LENSES.map(l => `- ${l.label}: ${l.subs.join(', ')}`).join('\n')}
 Reply with ONLY a JSON array, no other text. Each object:
 {"title": string, "url": string (the exact page URL), "source": domain, "date": "YYYY-MM-DD" or "",
  "category": one of the five above, "summary": 1-2 sentences in your own words,
- "tags": 3-6 short keywords,
+ "tags": 3-6 short keywords (include any of the Nature & computational subcategories that apply, e.g. "Lattice structures", "Topology optimization"),
  "lenses": [{"category": lens name, "sub": subcategory}] (1-3, most relevant first),
  "why": one short line on how this could transfer to consumer product design}`;
 }
@@ -1320,7 +1356,8 @@ function viewSearch() {
       return `<section class="group">
         <div class="group-head"><h3>${esc(g.title)}</h3><span class="meta">${list.filter(s => s.on).length} of ${list.length}</span>
           <span class="links"><button data-gall="${g.key}" data-v="1">All</button><button data-gall="${g.key}" data-v="0">None</button></span>
-          <p>${esc(g.blurb)}</p></div>
+          <p>${esc(g.blurb)}</p>
+          ${g.key === 'nature' ? `<div class="typebar"><span class="label">inspiration type</span>${NATURE_TYPES.map(t => `<button class="lchip ${list.filter(x => x.on).length && t.sites.every(d => list.find(x => x.domain === d)?.on) && list.filter(x => x.on).length === t.sites.length ? 'on' : ''}" data-ntype="${t.key}" style="--lc:#5E8C61"><i></i>${esc(t.label)}</button>`).join('')}</div>` : ''}</div>
         <div class="sites">${list.map(siteCard).join('')}</div>
       </section>`;
     }).join('')}
@@ -1350,7 +1387,7 @@ function viewSearch() {
 function suggestBanner() {
   const sg = state.suggest, hasBrief = state.brief.trim().length > 0;
   const aiBtn = state.mode === 'ai' && hasBrief ? `<button class="btn ghost sm" id="aiSuggest">Refine with ${esc(PROVIDERS[state.provider].name)}</button>` : '';
-  if (!hasBrief) return `<div class="suggest muted"><span class="sg-mark"></span><div><b>Sites follow your brief</b><span>Describe what you're looking for and the most relevant websites are selected for you.</span></div></div>`;
+  if (!hasBrief) return `<div class="suggest muted"><span class="sg-mark"></span><div><b>${state.autoSites ? 'Sites follow your brief' : 'You picked these sites by hand'}</b><span>${state.autoSites ? 'Describe what you\'re looking for and the most relevant websites are selected for you.' : 'Turn suggestions back on to let the brief choose the websites.'}</span></div>${state.autoSites ? '' : '<div class="sg-actions"><button class="btn ghost sm" id="reapply">Follow the brief again</button></div>'}</div>`;
   if (!sg) return `<div class="suggest muted"><span class="sg-mark"></span><div><b>No strong site matches yet</b><span>Showing your starred sites. Add a few specific words (materials, product type, industry) to get suggestions.</span></div>${aiBtn}</div>`;
   const lean = sg.lean.slice(0, 3).map(k => FIELD_LABEL[k]).filter(Boolean);
   return `<div class="suggest ${state.autoSites ? '' : 'edited'}"><span class="sg-mark"></span>
@@ -1364,6 +1401,7 @@ function siteCard(s) {
     <span class="check"></span><b>${esc(s.name)}${s.star ? ' <span class="star">★</span>' : ''}</b>
     <small>${esc(s.domain)}${s.origin ? ' · ' + esc(s.origin) : ''}</small>
     <span class="focus">${esc(s.focus)}</span>
+    ${typesOf(s.domain).length ? `<span class="itypes">${typesOf(s.domain).map(t => `<i>${esc(t.label)}</i>`).join('')}</span>` : ''}
     ${state.suggest?.domains.has(s.domain) ? `<span class="sg-badge">suggested${state.suggest.reasons[s.domain]?.filter(Boolean).length ? ' · ' + esc(state.suggest.reasons[s.domain].filter(Boolean).join(', ')) : ''}</span>` : ''}
     ${s.paywall ? '<span class="tag">Partly subscription-only</span>' : ''}
     ${s.custom ? `<span class="rm" data-rm="${esc(s.domain)}" title="Remove">×</span>` : ''}
@@ -1702,6 +1740,11 @@ function bind() {
     const s = allSites().find(x => x.domain === b.dataset.site); setSiteOn(s.domain, !s.on); manualSiteEdit(); render();
   });
   app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const v = b.dataset.all; allSites().forEach(s => setSiteOn(s.domain, v === 'star' ? !!s.star : v === '1')); manualSiteEdit(); render(); });
+  app.querySelectorAll('[data-ntype]').forEach(b => b.onclick = () => {
+    const t = NATURE_TYPES.find(x => x.key === b.dataset.ntype);
+    allSites().filter(x => x.group === 'nature').forEach(x => setSiteOn(x.domain, t.sites.includes(x.domain)));
+    manualSiteEdit(); render(); toast(`${t.label}: ${t.sites.length} sites selected`);
+  });
   app.querySelectorAll('[data-gall]').forEach(b => b.onclick = () => { allSites().filter(s => s.group === b.dataset.gall).forEach(s => setSiteOn(s.domain, b.dataset.v === '1')); manualSiteEdit(); render(); });
   const add = $('#addSite');
   if (add) add.onsubmit = e => {
