@@ -178,7 +178,9 @@ h1.hero em{font-style:normal;color:var(--muted)}
 .card.sel{border-color:var(--violet);box-shadow:0 0 0 1.5px var(--violet)}
 .card.dragging{opacity:.4}
 .thumb{aspect-ratio:16/10;background:var(--paper);position:relative;overflow:hidden;border-bottom:1px solid var(--line2)}
-.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:1}
+img.loading{opacity:0}
+img[data-gh]+.ph,img.loading+.ph{z-index:0}
 .card .body{padding:10px 12px 12px;text-align:left}
 .card .src{font-size:11.5px;color:var(--muted);display:flex;gap:6px;font-weight:500}
 .card .t{font-weight:700;font-size:13.5px;line-height:1.3;margin-top:3px;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -808,13 +810,43 @@ function placeholder(item) {
   const v = hashNum(item.title || item.id) % 4;
   return `<div class="ph s${v}" style="--c:var(--${CAT[cat] ? cat : 'article'})"><span class="mono">${esc(shortSource(item.source))}</span><span class="kind">${esc(CAT[cat]?.label || '')}</span><i></i><i></i><i></i></div>`;
 }
+// Photos: prefer the thumbnail saved in the data repo (loaded through the GitHub API, so it works for a
+// private repo and never depends on hotlinking); fall back to the original image URL, then to an emblem.
+const thumbCache = new Map(); // repo path -> object URL ('' = failed)
+const thumbPath = p => typeof p === 'string' && /^images\/[a-z0-9-]+\/[a-z0-9]+\.webp$/i.test(p) ? p : '';
 function thumbHtml(item) {
-  const src = safeUrl(item.image);
-  return src
-    ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{innerHTML:window.__ph(${esc(JSON.stringify(item.id))})}).firstChild)">`
-    : placeholder(item);
+  const repo = connected() && !state.run?.demo ? thumbPath(item.thumb) : '';
+  const cached = repo ? thumbCache.get(repo) : undefined;
+  const src = cached || safeUrl(item.image);
+  const onerr = `onerror="window.__imgFail(this,${esc(JSON.stringify(item.id))})"`;
+  if (repo && cached === undefined) return `<img data-gh="${esc(repo)}" data-fallback="${esc(safeUrl(item.image))}" data-item="${esc(item.id)}" alt="" class="loading">${placeholder(item)}`;
+  return src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" ${onerr}>` : placeholder(item);
 }
-window.__ph = id => { const it = state.run?.items.find(i => i.id === id); return it ? placeholder(it) : ''; };
+window.__imgFail = (el, id) => { const it = state.run?.items.find(i => i.id === id); el.replaceWith(Object.assign(document.createElement('div'), { innerHTML: it ? placeholder(it) : '' }).firstChild); };
+async function loadRepoThumbs() {
+  const pending = [...document.querySelectorAll('img[data-gh]')];
+  await Promise.all(pending.map(async el => {
+    const path = el.dataset.gh;
+    if (!thumbCache.has(path)) {
+      thumbCache.set(path, null); // in flight
+      try {
+        const res = await fetch(GH + repoPath('/contents/' + path), { headers: { Accept: 'application/vnd.github.raw', Authorization: 'Bearer ' + state.settings.token, 'X-GitHub-Api-Version': '2022-11-28' } });
+        thumbCache.set(path, res.ok ? URL.createObjectURL(await res.blob()) : '');
+      } catch { thumbCache.set(path, ''); }
+    }
+    let url = thumbCache.get(path);
+    for (let i = 0; url === null && i < 40; i++) { await new Promise(r => setTimeout(r, 150)); url = thumbCache.get(path); }
+    if (!el.isConnected) return;
+    const src = url || el.dataset.fallback;
+    const ph = el.nextElementSibling;
+    if (!src) { el.remove(); return; }
+    el.removeAttribute('data-gh'); el.classList.remove('loading');
+    el.referrerPolicy = 'no-referrer';
+    el.onerror = () => window.__imgFail(el, el.dataset.item);
+    el.onload = () => { if (ph?.classList.contains('ph')) ph.remove(); };
+    el.src = src;
+  }));
+}
 
 // ---------- search mode & API key ----------
 // The Claude API key lives ONLY in this variable, in this tab's memory.
@@ -1158,7 +1190,7 @@ async function enrichPoll(runId, tries = 0) {
     if (r?.data?.enriched) {
       if (state.run?.id === runId) {
         const imgs = Object.fromEntries(r.data.items.map(i => [i.id, i]));
-        state.run.items.forEach(i => { const x = imgs[i.id]; if (x) { i.image = x.image || i.image; i.summary = i.summary || x.summary; i.date = i.date || x.date; } });
+        state.run.items.forEach(i => { const x = imgs[i.id]; if (x) { i.image = x.image ?? i.image; i.thumb = x.thumb || i.thumb; i.summary = i.summary || x.summary; i.date = i.date || x.date; } });
         state.run.enriched = true;
         if (!state.openItem && state.view !== 'search') render();
         toast('Preview images added');
@@ -1259,6 +1291,7 @@ function render() {
   if (state.view === 'board') app.innerHTML = viewBoard();
   if (state.view === 'dashboard') app.innerHTML = viewDashboard();
   bind();
+  loadRepoThumbs();
 }
 
 function viewSearch() {
@@ -1539,6 +1572,7 @@ function openDrawer(id) {
   const i = state.run.items.find(x => x.id === id); if (!i) return;
   state.openItem = id;
   $('#layer').innerHTML = drawerHtml(i);
+  loadRepoThumbs();
   const close = () => { $('#layer').innerHTML = ''; state.openItem = null; render(); };
   $('#scrim').onclick = close; $('#closeDrawer').onclick = close;
   $('#dSel').onclick = () => { toggleSel(id); $('#dSel').textContent = isSel(id) ? '✓ Selected' : 'Select for dashboard'; };
