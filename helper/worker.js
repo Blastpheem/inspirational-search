@@ -5,6 +5,8 @@
 //   GET /meta?url=<article url>      -> { image, title, description, date }   (finds the card photo)
 //   GET /feed?site=<domain[/path]>   -> the site's RSS/Atom feed as text     (Standard search)
 //   GET /img?url=<image url>         -> the image bytes                       (for sites that block hotlinking)
+//   GET /search?site=<domain>&q=<terms> -> the site's own search results as a feed (WordPress sites),
+//                                       so Standard search covers the whole archive, not just the latest posts
 //
 // It never runs scripts, never stores anything, and only returns page metadata, feeds and images.
 // Responses are cached at Cloudflare's edge to keep usage (and the free daily quota) low.
@@ -25,6 +27,7 @@ export default {
         case '/health': return json({ ok: true, service: 'inspirational-search-helper' }, 200, cors);
         case '/meta': return await cached(request, ctx, 86400, () => meta(url, env), cors);
         case '/feed': return await cached(request, ctx, 1800, () => feed(url, env), cors);
+        case '/search': return await cached(request, ctx, 3600, () => search(url, env), cors);
         case '/img': return await cached(request, ctx, 7 * 86400, () => img(url, env), cors);
         default: return json({ error: 'not found' }, 404, cors);
       }
@@ -183,6 +186,33 @@ async function feed(url, env) {
     } catch {}
   }
   return json({ error: 'no feed found' }, 404, {});
+}
+
+// ---------- /search: a site's own search results as RSS (WordPress: /?s=terms&feed=rss2) ----------
+// Returns 200 + the feed when the site honours the search (channel title mentions the search, or items
+// differ from the plain feed); 404 when the site has no searchable feed.
+async function search(url, env) {
+  const site = String(url.searchParams.get('site') || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const q = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+  if (!q) throw fail('missing q');
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}(\/[\w\-./%]*)?$/i.test(site) && env.ALLOW_LOCAL !== '1') throw fail('bad site');
+  const scheme = env.ALLOW_LOCAL === '1' && /^[\d.]+:\d+/.test(site) ? 'http://' : 'https://';
+  const hosts = site.startsWith('www.') || /^[\d.]+:/.test(site) ? [site] : ['www.' + site, site];
+  for (const h of hosts) {
+    for (const path of [`/?s=${encodeURIComponent(q)}&feed=rss2`, `/feed/?s=${encodeURIComponent(q)}`]) {
+      try {
+        const { res, url: final } = await get(publicUrl(scheme + h.replace(/\/$/, '') + path, env), env, 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5');
+        if (!res.ok) continue;
+        const bytes = await readCapped(res, MAX_FEED);
+        const text = new TextDecoder().decode(bytes);
+        if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(text.slice(0, 2000))) continue;
+        const title = (text.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+        const honoured = /search|results|recherche|suche|検索|搜索/i.test(title) || title.toLowerCase().includes(q.toLowerCase().split(/\s+/)[0]);
+        return new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Feed-Url': final.href, 'X-Search': honoured ? 'yes' : 'unconfirmed', 'Access-Control-Expose-Headers': 'X-Feed-Url, X-Search' } });
+      } catch {}
+    }
+  }
+  return json({ error: 'no searchable feed' }, 404, {});
 }
 
 // ---------- /img: pass an image through (only images, size-capped) ----------
