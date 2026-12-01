@@ -96,7 +96,11 @@ async function readCapped(res, max) {
 const BAD_IMG = /logo|icon|avatar|sprite|favicon|placeholder|blank|pixel|spacer|badge|emoji|gravatar|\.svg(\?|$)|^data:/i;
 async function meta(url, env) {
   const page = publicUrl(url.searchParams.get('url') || '', env);
-  const { res, url: final } = await get(page, env, 'text/html,application/xhtml+xml');
+  let { res, url: final } = await get(page, env, 'text/html,application/xhtml+xml');
+  if (!res.ok && !page.hostname.startsWith('www.')) {
+    const w = new URL(page.href); w.hostname = 'www.' + w.hostname;
+    try { ({ res, url: final } = await get(w, env, 'text/html,application/xhtml+xml')); } catch {}
+  }
   if (!res.ok) throw fail('page returned ' + res.status, 502);
   if (!/html/i.test(res.headers.get('Content-Type') || 'text/html')) throw fail('not an html page', 415);
   const m = {}; let ld = '', inLd = false, inArticle = 0, firstImg = '', title = '';
@@ -155,7 +159,7 @@ async function feed(url, env) {
   const base = publicUrl((env.ALLOW_LOCAL === '1' && /^[\d.]+:\d+/.test(site) ? 'http://' : 'https://') + site, env);
   const candidates = [];
   try {
-    const { res, url: final } = await get(base, env, 'text/html');
+    const { res, url: final } = await get(base, env, 'text/html').catch(() => get(new URL(base.href.replace('://', '://www.')), env, 'text/html'));
     if (res.ok) {
       const rw = new HTMLRewriter().on('link[rel="alternate"]', { element(e) {
         const t = (e.getAttribute('type') || '').toLowerCase(), href = e.getAttribute('href');
@@ -165,8 +169,10 @@ async function feed(url, env) {
     }
   } catch {}
   const roots = [base.href.replace(/\/$/, ''), base.origin];
+  // Some sites only answer on www. (e.g. dezeen.com) — try that variant too.
+  if (!base.hostname.startsWith('www.')) { const w = new URL(base.href); w.hostname = 'www.' + w.hostname; roots.unshift(w.href.replace(/\/$/, '')); }
   for (const r of roots) for (const p of ['/feed/', '/rss', '/feed.xml', '/rss.xml', '/atom.xml', '/index.xml']) candidates.push(r + p);
-  for (const c of [...new Set(candidates)].slice(0, 9)) {
+  for (const c of [...new Set(candidates)].slice(0, 14)) {
     try {
       const { res, url: final } = await get(publicUrl(c, env), env, 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5');
       if (!res.ok) continue;

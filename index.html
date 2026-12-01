@@ -1421,7 +1421,7 @@ async function enrichPoll(runId, tries = 0) {
 
 // ---------- the helper (free Cloudflare Worker in /helper): photos + Standard search for everyone ----------
 // Set DEFAULT_HELPER to the Worker's address after deploying it (see helper/README.md).
-const DEFAULT_HELPER = '';
+const DEFAULT_HELPER = 'https://inspirational-search-helper.robert-irwin-55c.workers.dev';
 const helperUrl = () => String(store.get('helperUrl', '') || DEFAULT_HELPER).replace(/\/+$/, '');
 const helperOn = () => !!(helperUrl() && state.helperOk);
 async function checkHelper(url = helperUrl()) {
