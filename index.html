@@ -643,7 +643,8 @@ const LENS_RULES = [
 ];
 function tagLenses(item) {
   const text = `${item.title} ${item.summary || ''} ${(item.tags || []).join(' ')} ${item.why || ''}`.toLowerCase();
-  const hits = LENS_RULES.map(([c, s, re]) => ({ c, s, n: (text.match(new RegExp(re.source, 'g')) || []).length })).filter(h => h.n);
+  // Specific nature/computational terms outrank generic matches on a tie.
+  const hits = LENS_RULES.map(([c, s, re]) => ({ c, s, n: (text.match(new RegExp(re.source, 'g')) || []).length * (c === 'nature' ? 1.5 : 1) })).filter(h => h.n);
   hits.sort((a, b) => b.n - a.n);
   const out = [];
   for (const h of hits) { if (!out.some(o => o.c === h.c)) out.push({ c: h.c, s: h.s }); if (out.length === 3) break; }
@@ -874,12 +875,20 @@ const thumbPath = p => typeof p === 'string' && /^images\/[a-z0-9-]+\/[a-z0-9]+\
 function thumbHtml(item) {
   const repo = connected() && !state.run?.demo ? thumbPath(item.thumb) : '';
   const cached = repo ? thumbCache.get(repo) : undefined;
-  const src = cached || safeUrl(item.image);
+  const src = cached || (item.viaHelper && helperOn() && safeUrl(item.image) ? `${helperUrl()}/img?url=${encodeURIComponent(item.image)}` : safeUrl(item.image));
   const onerr = `onerror="window.__imgFail(this,${esc(JSON.stringify(item.id))})"`;
   if (repo && cached === undefined) return `<img data-gh="${esc(repo)}" data-fallback="${esc(safeUrl(item.image))}" data-item="${esc(item.id)}" alt="" class="loading">${placeholder(item)}`;
   return src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" ${onerr}>` : placeholder(item);
 }
-window.__imgFail = (el, id) => { const it = state.run?.items.find(i => i.id === id); el.replaceWith(Object.assign(document.createElement('div'), { innerHTML: it ? placeholder(it) : '' }).firstChild); };
+const saveRunSoon = debounce(() => { if (state.run && !state.run.demo) saveRunLocal(state.run); }, 1000);
+window.__imgFail = (el, id) => {
+  const it = state.run?.items.find(i => i.id === id);
+  if (it && helperOn() && safeUrl(it.image) && !el.dataset.viaHelper && !it.viaHelper) {
+    el.dataset.viaHelper = '1'; it.viaHelper = true; saveRunSoon();
+    el.src = `${helperUrl()}/img?url=${encodeURIComponent(it.image)}`; return;
+  }
+  el.replaceWith(Object.assign(document.createElement('div'), { innerHTML: it ? placeholder(it) : '' }).firstChild);
+};
 async function loadRepoThumbs() {
   const pending = [...document.querySelectorAll('img[data-gh]')];
   await Promise.all(pending.map(async el => {
@@ -918,6 +927,7 @@ const state = {
   view: 'search',
   settings: store.get('settings', { owner: '', repo: 'inspirational-search-data', token: '' }),
   localList: [],     // searches saved in this browser
+  helperOk: null,    // is the photo/feed helper reachable?
   fileName: '',      // file the open board is saved to, if any
   customSites: store.get('customSites', []),
   siteOn: store.get('siteOn:v2', null),
@@ -1178,7 +1188,8 @@ async function startSearch() {
     if (!sessionKey) { modeGate(); return; }
     return aiSearch(query, sites);
   }
-  if (!connected()) { toast('Standard (RSS) search isn\'t available yet without GitHub sync. Choose Claude or ChatGPT to search now.', 5000); modeGate(); return; }
+  if (helperOn()) return rssSearchLocal(query, sites);
+  if (!connected()) { toast('Standard (RSS) search is unavailable right now. Choose Claude or ChatGPT to search.', 5000); modeGate(); return; }
 
   const runId = makeRunId();
   state.searching = { runId, query, started: Date.now(), step: 1, error: null, runUrl: null };
@@ -1367,12 +1378,13 @@ async function aiSearch(query, sites) {
       enrichPoll(runId);
     } catch (e) { notes.push('Could not save to GitHub: ' + e.message); }
   } else {
-    run.notes.push('Saved in this browser. Card photos need GitHub sync for now.');
+    run.notes.push('Saved in this browser.');
   }
   await saveRunLocal(run);
   state.searching = null; state.recent = null; if (connected()) loadRecent();
   await openRun(run);
   refreshLocalList();
+  fetchPhotos(run);
 }
 async function enrichPoll(runId, tries = 0) {
   if (tries > 45) return;
@@ -1392,6 +1404,115 @@ async function enrichPoll(runId, tries = 0) {
     }
   } catch {}
   enrichPoll(runId, tries + 1);
+}
+
+// ---------- the helper (free Cloudflare Worker in /helper): photos + Standard search for everyone ----------
+// Set DEFAULT_HELPER to the Worker's address after deploying it (see helper/README.md).
+const DEFAULT_HELPER = '';
+const helperUrl = () => String(store.get('helperUrl', '') || DEFAULT_HELPER).replace(/\/+$/, '');
+const helperOn = () => !!(helperUrl() && state.helperOk);
+async function checkHelper(url = helperUrl()) {
+  if (!url) { state.helperOk = false; return false; }
+  try {
+    const r = await fetch(url + '/health', { cache: 'no-store' });
+    state.helperOk = r.ok && (await r.json()).ok === true;
+  } catch { state.helperOk = false; }
+  return state.helperOk;
+}
+async function poolRun(items, limit, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (i < items.length) { const k = i++; try { await fn(items[k], k); } catch {} } }));
+}
+
+// Find a photo for every card that doesn't have one. Cards update as photos arrive.
+const rerenderSoon = debounce(() => { if (state.view !== 'search' && !state.openItem) render(); }, 500);
+async function fetchPhotos(run) {
+  if (!helperOn() || !run || run.demo) return;
+  const need = run.items.filter(i => !i.image && !i.thumb && !i.noPhoto);
+  if (!need.length) return;
+  await poolRun(need, 6, async it => {
+    const r = await fetch(`${helperUrl()}/meta?url=${encodeURIComponent(it.url)}`);
+    if (!r.ok) { it.noPhoto = true; return; }
+    const m = await r.json();
+    if (safeUrl(m.image)) it.image = m.image; else it.noPhoto = true;
+    if (!it.summary && m.description) it.summary = String(m.description).slice(0, 260);
+    if (!it.date && m.date) { const d = new Date(m.date); if (!isNaN(d)) it.date = d.toISOString().slice(0, 10); }
+    if (state.run === run) rerenderSoon();
+  });
+  await saveRunLocal(run);
+  if (state.run === run) rerenderSoon();
+}
+
+// ---------- Standard (RSS) search, run in the browser through the helper ----------
+const RSS_STOP = new Set('the a an and or for of to in on with from by at as is are be new using use about into that this these those my our we i want looking find what which how'.split(' '));
+function rssTerms(q) { return [...new Set(String(q).toLowerCase().split(/[^a-z0-9\-]+/).filter(w => w.length > 2 && !RSS_STOP.has(w)))]; }
+function rssScore(terms, title, body) {
+  const t = title.toLowerCase(), b = body.toLowerCase(); let s = 0;
+  for (const w of terms) { const st = w.length > 5 ? w.slice(0, -2) : w; if (t.includes(st)) s += 3; else if (b.includes(st)) s += 1; }
+  return s;
+}
+const TYPE_RULES = [
+  ['cmf', /\b(materials?|colou?rs?|finish(es)?|textures?|fabrics?|textiles?|leather|bio-?based|biomaterials?|composites?|coatings?|ceramics?|veneer|recycled|mycelium|surfaces?|pigments?|dyes?|cork|bioplastics?|felt|wool|terrazzo|anodi[sz]ed|glaze)\b/i],
+  ['product', /\b(launch(es|ed)?|unveil(s|ed)?|releases?|introduc(es|ed)|debuts?|collection|edition|available|pre-?order|now on sale|kickstarter|review)\b/i],
+  ['innovation', /\b(technology|tech|prototype|research(ers)?|patent|robot(ic|s)?|sensors?|start-?up|breakthrough|scientists?|engineer(s|ed|ing)?|university|lab|ai|batter(y|ies)|3d[- ]print(ed|ing)?)\b/i],
+  ['visual', /\b(photograph(y|s)?|exhibition|installation|art(work|ist)?|illustrations?|campaign|renders?|concept|pavilion|sculptur(e|al)|identity|branding|graphic)\b/i],
+];
+const guessType = text => (TYPE_RULES.find(([, re]) => re.test(text)) || ['article'])[0];
+function parseFeedXml(text, base) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  const nodes = [...doc.getElementsByTagName('item'), ...doc.getElementsByTagName('entry')];
+  const abs = u => { try { return new URL(u, base).href; } catch { return ''; } };
+  return nodes.map(n => {
+    const kid = name => n.getElementsByTagName(name)[0];
+    const txt = el => (el?.textContent || '').trim();
+    let link = '';
+    for (const l of n.getElementsByTagName('link')) { const h = l.getAttribute('href'); if (h && (!l.getAttribute('rel') || l.getAttribute('rel') === 'alternate')) { link = h; break; } if (!h && l.textContent.trim()) { link = l.textContent.trim(); break; } }
+    const raw = txt(kid('content:encoded') || kid('description') || kid('summary') || kid('content'));
+    const html = new DOMParser().parseFromString(raw, 'text/html'); // inert: nothing loads or runs
+    const body = (html.body?.textContent || '').replace(/\s+/g, ' ').trim();
+    const media = kid('media:content') || kid('media:thumbnail');
+    const enc = kid('enclosure');
+    const image = media?.getAttribute('url') || (enc && /image/i.test(enc.getAttribute('type') || '') ? enc.getAttribute('url') : '') || html.querySelector('img')?.getAttribute('src') || '';
+    const tags = [...n.getElementsByTagName('category')].map(c => (c.getAttribute('term') || c.textContent || '').trim()).filter(Boolean).slice(0, 6);
+    const d = new Date(txt(kid('pubDate') || kid('published') || kid('updated') || kid('dc:date')));
+    return { title: new DOMParser().parseFromString(txt(kid('title')), 'text/html').body.textContent.trim(), url: abs(link), date: isNaN(d) ? '' : d.toISOString().slice(0, 10), body, image: image ? abs(image) : '', tags };
+  }).filter(i => i.title && /^https?:/.test(i.url));
+}
+async function rssSearchLocal(query, sites) {
+  const runId = makeRunId();
+  state.searching = { runId, query, started: Date.now(), step: 1, local: true, done: 0, total: sites.length, error: null };
+  state.view = 'search'; render();
+  clearInterval(ticker); ticker = setInterval(() => { if (state.searching?.runId === runId && state.view === 'search' && !$('#layer').innerHTML) render(); }, 1000);
+  const terms = rssTerms(query), notes = [], items = [];
+  await poolRun(sites, 5, async site => {
+    try {
+      const r = await fetch(`${helperUrl()}/feed?site=${encodeURIComponent(site)}`);
+      if (!r.ok) { notes.push(`${site}: no readable RSS feed found.`); return; }
+      const feedUrl = r.headers.get('X-Feed-Url') || 'https://' + site;
+      const all = parseFeedXml(await r.text(), feedUrl);
+      const hits = all.map(it => ({ ...it, s: terms.length ? rssScore(terms, it.title, it.body + ' ' + it.tags.join(' ')) : 1 })).filter(it => it.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
+      notes.push(hits.length ? `${site}: ${hits.length} of the latest ${all.length} posts matched.` : `${site}: feed found, but none of its latest ${all.length} posts matched the brief.`);
+      for (const h of hits) {
+        const it = { id: hashNum(h.url).toString(16) + hashNum(h.title).toString(16).slice(0, 4), title: h.title, url: h.url, source: normDomain(new URL(h.url).hostname), date: h.date,
+          category: guessType(`${h.title} ${h.tags.join(' ')} ${h.body.slice(0, 400)}`), summary: h.body.length > 260 ? h.body.slice(0, 257).replace(/\s+\S*$/, '') + '…' : h.body,
+          tags: h.tags, image: safeUrl(h.image), origin: 'rss' };
+        it.lenses = tagLenses(it);
+        items.push(it);
+      }
+    } catch (e) { notes.push(`${site}: ${e.message}`); }
+    finally { if (state.searching?.runId === runId) state.searching.done++; }
+  });
+  clearInterval(ticker);
+  if (state.searching?.runId !== runId) return;
+  const seen = new Set();
+  const unique = items.filter(i => { const k = i.url.replace(/[?#].*$/, '').replace(/\/$/, ''); if (seen.has(k)) return false; seen.add(k); return true; });
+  if (!unique.length && notes.every(n => /no readable|failed|error/i.test(n))) { state.searching.error = 'None of the selected sites returned a readable feed. Try more sites, or an AI search.'; render(); return; }
+  const run = { id: runId, query, sites, createdAt: new Date().toISOString(), status: 'ok', mode: 'rss', notes, items: unique };
+  await saveRunLocal(run);
+  state.searching = null;
+  await openRun(run);
+  refreshLocalList();
+  fetchPhotos(run);
 }
 
 async function poll(runId) {
@@ -1429,6 +1550,7 @@ async function openRun(run) {
   await loadBoard(run);
   store.set('lastRun', run.demo ? 'demo' : run.id);
   state.view = 'board'; render(); window.scrollTo(0, 0);
+  if (!run.demo) fetchPhotos(run);
 }
 async function openRunById(id) {
   if (id === 'demo') return openRun(DEMO);
@@ -1526,9 +1648,10 @@ function viewSearch() {
       <button class="btn" id="goBtn">Search ${sites.filter(s => s.on).length} sites →</button>
       <span class="hint">${state.mode === 'ai'
         ? `AI-driven: ${PROVIDERS[state.provider]?.name} searches these sites using your key (roughly $${(sites.filter(s => s.on).length * 0.02).toFixed(2)} in web searches plus tokens, billed by ${PROVIDERS[state.provider]?.company}).${connected() ? '' : ' Results are saved in this browser.'}`
-        : connected()
+        : connected() && !helperOn()
         ? `Runs as a GitHub Action in your data repo. Usually takes 2–5 minutes${sites.filter(s => s.on).length > 20 ? ' — many sites selected, so it may take longer' : ''}.`
-        : state.mode === 'rss' ? 'Standard (RSS) search needs GitHub sync for now. <button class="linkbtn" id="switchMode">Switch to Claude or ChatGPT</button> to search right away.'
+        : state.mode === 'rss' && helperOn() ? 'Free. Reads the latest posts from each site; usually under a minute.'
+        : state.mode === 'rss' ? 'Standard (RSS) search is unavailable right now. <button class="linkbtn" id="switchMode">Switch to Claude or ChatGPT</button> to search.'
         : '<button class="linkbtn" id="switchMode">Choose how to search</button> first.'}</span>
     </div>
 
@@ -1576,10 +1699,10 @@ function viewProgress() {
   return `<div class="progress"><div class="grid"><div class="cell">
     <span class="label">Searching · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
     <h2>${esc(s.query)}</h2>
-    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : 'You can leave this page; results are saved to your GitHub repo and appear under Your boards.'}</p>
+    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : s.local ? 'Reading each site\'s latest posts. This usually takes under a minute; photos are added after the board opens.' : 'You can leave this page; results are saved to your GitHub repo and appear under Your boards.'}</p>
     </div><div class="cell"><div class="steps">
       ${s.ai ? `${step(1, `${PROVIDERS[state.provider]?.name || 'AI'} is searching the sites — batch ${Math.min(s.done + 1, s.total)} of ${s.total}`)}
-      ${connected() ? step(2, 'Saving results to GitHub') : ''}` : `${step(1, 'Starting the search on GitHub')}
+      ${connected() ? step(2, 'Saving results to GitHub') : ''}` : s.local ? step(1, `Reading feeds — ${Math.min(s.done, s.total)} of ${s.total} sites`) : `${step(1, 'Starting the search on GitHub')}
       ${step(2, 'Searching the websites and collecting images')}
       ${step(3, 'Saving results')}`}
     </div></div><div class="cell">
@@ -1795,7 +1918,7 @@ function modeGate() {
       <button class="mode-card ${cur === 'rss' ? 'on' : ''}" data-pick="rss">
         <span class="go-arrow"></span><span class="emb ph s1" style="--c:var(--coral)"><span></span><span></span><i></i><i></i><i></i></span>
         <span class="sub">no key needed</span><b>Standard (RSS)</b>
-        <ul><li>Reads each site's RSS feed and keeps posts that match your brief</li><li>Latest posts only; best on English-language sites</li><li>Runs on your GitHub, so it needs GitHub connected</li></ul>
+        <ul><li>Reads each site's RSS feed and keeps posts that match your brief</li><li>Latest posts only; best on English-language sites</li><li>Free, and works right away</li></ul>
       </button>
       <button class="mode-card ${cur === 'claude' ? 'on' : ''}" data-pick="claude">
         <span class="go-arrow"></span><span class="emb ph s0" style="--c:var(--coral)"><span></span><span></span><i></i><i></i><i></i></span>
@@ -1808,7 +1931,7 @@ function modeGate() {
         <ul><li>Searches each site's archive, not just recent posts</li><li>Translates non-English sources</li><li>Sorts, summarises and explains each find</li></ul>
       </button>
     </div>
-    <div class="keynote" style="background:#E6E9F1;color:var(--ink);border-left-color:var(--navy)"><span>ⓘ</span><span>No account needed. Your boards are saved in this browser, and you can save any board as a file on your computer.${connected() ? '' : ' Standard (RSS) search and card photos currently need GitHub sync (optional, in settings); Claude and ChatGPT searches work right away.'}</span></div>
+    <div class="keynote" style="background:#E6E9F1;color:var(--ink);border-left-color:var(--navy)"><span>ⓘ</span><span>No account needed. Your boards are saved in this browser, and you can save any board as a file on your computer.${helperOn() || connected() ? '' : ' Standard (RSS) search and card photos are temporarily unavailable; Claude and ChatGPT searches work right away.'}</span></div>
   </div></div>`;
   g.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
     const p = b.dataset.pick;
@@ -1860,6 +1983,10 @@ function keyModal(p) {
 function settingsModal() {
   const s = state.settings;
   $('#layer').innerHTML = `<div class="modal" id="modal"><div class="box">
+    <span class="label">app helper</span>
+    <div class="field"><span class="label">Helper address</span><div style="display:flex;gap:8px"><input id="hUrl" style="flex:1" value="${esc(store.get('helperUrl', '') || DEFAULT_HELPER)}" placeholder="https://inspirational-search-helper.<you>.workers.dev"><button class="btn ghost sm" id="hCheck">Check</button></div>
+      <small id="hStatus">${state.helperOk ? 'Connected: photos and Standard search are on.' : 'Finds card photos and runs Standard (RSS) search for everyone. See helper/README.md to set it up.'}</small></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
     <span class="label">optional · advanced</span>
     <h2>GitHub sync</h2>
     <p>You don't need this to use the app. Connecting your own GitHub data repo adds Standard (RSS) searches, saved card photos and boards synced across your devices. Your token stays in this browser only.</p>
@@ -1873,6 +2000,15 @@ function settingsModal() {
   </div></div>`;
   const close = () => { $('#layer').innerHTML = ''; };
   $('#sCancel').onclick = close;
+  $('#hCheck').onclick = async () => {
+    const u = $('#hUrl').value.trim().replace(/\/+$/, '');
+    if (u && !/^https:\/\/[^\s/]+(\/.*)?$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) { $('#hStatus').textContent = 'Use the https:// address Cloudflare gave you.'; return; }
+    $('#hStatus').textContent = 'Checking…';
+    store.set('helperUrl', u);
+    const ok = await checkHelper(u || DEFAULT_HELPER);
+    $('#hStatus').textContent = ok ? 'Connected: photos and Standard search are on.' : u ? 'Could not reach the helper at that address.' : 'Helper address cleared.';
+    render();
+  };
   $('#modal').onclick = e => { if (e.target.id === 'modal') close(); };
   if ($('#sForget')) $('#sForget').onclick = () => { state.settings.token = ''; store.set('settings', state.settings); state.recent = []; close(); render(); };
   $('#sSave').onclick = async () => {
@@ -2001,6 +2137,7 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.ke
 
 // ---------- boot ----------
 (async function boot() {
+  checkHelper().then(() => { if ($('#modeModal')) modeGate(); render(); });
   migrateLegacyStorage().then(refreshLocalList);
   try { localStorage.removeItem('is:apiKey'); } catch {}
   if (state.brief.trim()) applySuggestions({ keepFocus: false });

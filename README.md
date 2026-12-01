@@ -14,6 +14,9 @@ Open the link and use it. There's no account, sign-up or token, just like [Ghant
 - **Files:** **Save to file…** writes the board to a `.isearch.json` file you choose. In Chrome and Edge, later changes save to that file automatically (Ctrl/Cmd+S also saves). In other browsers it downloads the file. **Open a board file…** brings a saved board back, on any computer.
 - **Hosting:** GitHub Pages hosts only the app code. Nobody's boards or keys are stored there.
 
+### The helper (free Cloudflare Worker)
+`helper/` holds a small free service that finds a **photo for every card** and runs **Standard (RSS) search** for everyone, with no account needed for users. Set it up once: see [helper/README.md](helper/README.md). Without it, the app still works with Claude or ChatGPT, but cards show emblems instead of photos.
+
 ### Optional: GitHub sync (advanced)
 **Settings → GitHub sync** connects your own private data repo (`inspirational-search-data`) with a fine-grained token (Contents and Actions: read and write). It adds:
 - **Standard (RSS)** searches, run as a GitHub Action

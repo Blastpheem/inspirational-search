@@ -1,0 +1,10 @@
+# Cloudflare Worker: the free "helper" for Inspirational Search.
+# Finds card photos, fetches RSS feeds and serves images for sites that block hotlinking.
+name = "inspirational-search-helper"
+main = "worker.js"
+compatibility_date = "2025-07-01"
+
+[vars]
+# Which web pages may call this helper. "*" = any; or a comma list, e.g.
+# "https://blastpheem.github.io,https://claude.ai"
+ALLOWED_ORIGINS = "https://blastpheem.github.io"
