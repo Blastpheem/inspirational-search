@@ -57,7 +57,7 @@ h1.hero em{color:var(--muted)}
 .section-head{display:flex;align-items:baseline;gap:14px;margin-bottom:12px}
 .section-head h2{font-family:var(--serif);font-weight:400;font-size:28px;margin:0}
 .section-head .links button{border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;padding:0 4px}
-.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 .site{position:relative;display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:12px 14px 12px 40px;transition:border-color .15s}
 .site:hover{border-color:var(--faint)}
 .site.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
@@ -66,7 +66,14 @@ h1.hero em{color:var(--muted)}
 .site.on .check::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--paper);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .site b{font-weight:600}
 .site small{color:var(--muted);font-size:12px}
-.site .tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin-top:2px}
+.site .tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--product);margin-top:4px}
+.site .focus{font-size:12px;color:var(--muted);line-height:1.35;margin-top:4px}
+.site .star{color:var(--product);font-size:12px}
+.group{margin-bottom:28px}
+.group-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+.group-head h3{font-family:var(--serif);font-weight:400;font-size:22px;margin:0}
+.group-head p{flex-basis:100%;margin:0;color:var(--muted);font-size:13px}
+.group-head .links button,.section-head .links button{border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;padding:0 4px}
 .site .rm{position:absolute;right:8px;top:8px;border:0;background:none;color:var(--faint);font-size:16px;line-height:1;padding:2px 4px}
 .site .rm:hover{color:var(--ink)}
 .addsite{display:flex;gap:8px;margin-top:10px}
@@ -253,22 +260,70 @@ const CATS = [
 ];
 const CAT = Object.fromEntries(CATS.map(c => [c.key, c]));
 
-const DEFAULT_SITES = [
-  { domain: 'dezeen.com',          name: 'Dezeen',          focus: 'Design news',        on: true },
-  { domain: 'designboom.com',      name: 'designboom',      focus: 'Design news',        on: true },
-  { domain: 'yankodesign.com',     name: 'Yanko Design',    focus: 'Products & concepts',on: true },
-  { domain: 'core77.com',          name: 'Core77',          focus: 'Industrial design',  on: true },
-  { domain: 'materialdistrict.com',name: 'MaterialDistrict',focus: 'Materials / CMF',    on: true },
-  { domain: 'design-milk.com',     name: 'Design Milk',     focus: 'Products & interiors',on: true },
-  { domain: 'wallpaper.com',       name: 'Wallpaper*',      focus: 'Design & culture',   on: false },
-  { domain: 'newatlas.com',        name: 'New Atlas',       focus: 'Innovation & tech',  on: true },
-  { domain: 'trendhunter.com',     name: 'Trend Hunter',    focus: 'Trends',             on: false },
-  { domain: 'behance.net',         name: 'Behance',         focus: 'Visual work',        on: false },
-  { domain: 'ifdesign.com',        name: 'iF Design',       focus: 'Award winners',      on: false },
-  { domain: 'red-dot.org',         name: 'Red Dot',         focus: 'Award winners',      on: false },
-  { domain: 'kickstarter.com',     name: 'Kickstarter',     focus: 'New products',       on: false },
-  { domain: 'pantone.com',         name: 'Pantone',         focus: 'Colour',             on: false },
+// Site library, grouped by discipline. s = starred (selected by default), p = partly subscription-only.
+const SITE_GROUPS = [
+  { key: 'id', title: 'Industrial & product design', blurb: 'Product architecture, form language, surface development, detailing, consumer products and emerging tech.', sites: [
+    { n: 'Le Manoosh', d: 'lemanoosh.com', o: 'France', f: 'Product forms, textures, CMF and design details', s: 1 },
+    { n: 'Design Burger', d: 'designburger.com', o: 'UK', f: 'Curated industrial design, sketches and product aesthetics', s: 1 },
+    { n: 'Yanko Design', d: 'yankodesign.com', o: 'International', f: 'Innovative products, concepts and consumer electronics', s: 1 },
+    { n: 'Core77', d: 'core77.com', o: 'USA', f: 'Industrial design, manufacturing and innovation' },
+    { n: 'designboom', d: 'designboom.com', o: 'Italy', f: 'Global design, technology, architecture and art', s: 1 },
+    { n: 'Dezeen', d: 'dezeen.com', o: 'UK', f: 'Emerging design trends, furniture and products', s: 1 },
+    { n: 'Design Milk', d: 'design-milk.com', o: 'USA', f: 'Contemporary products, furniture and technology' },
+    { n: 'Behance', d: 'behance.net', o: 'USA / Global', f: 'Professional portfolios, concepts and product renderings' },
+    { n: 'Pinterest', d: 'pinterest.com', o: 'USA / Global', f: 'Visual discovery, mood boards and reference imagery' },
+    { n: 'Minimalissimo', d: 'minimalissimo.com', o: 'International', f: 'Minimalist design and premium aesthetics' },
+    { n: 'iF Design', d: 'ifdesign.com', o: 'Germany', f: 'Award-winning commercial products' },
+    { n: 'Red Dot Design', d: 'red-dot.org', o: 'Germany', f: 'Award-winning industrial design and innovation' },
+    { n: '普象 PUXIANG', d: 'puxiang.com', o: 'China', f: 'Industrial design, appliances and consumer products', s: 1 },
+    { n: '站酷 ZCOOL', d: 'zcool.com.cn', o: 'China', f: 'Chinese creative portfolios and product concepts' },
+    { n: '花瓣 Huaban', d: 'huaban.com', o: 'China', f: 'Visual discovery and Chinese design mood boards' },
+    { n: 'JDN – Japan Design Net', d: 'japandesign.ne.jp', o: 'Japan', f: 'Japanese products, exhibitions and design culture' },
+    { n: 'Design Jungle', d: 'jungle.co.kr', o: 'South Korea', f: 'Korean design trends, portfolios and news' },
+    { n: 'Good Design Award', d: 'g-mark.org', o: 'Japan', f: 'Commercial products, appliances and thoughtful everyday design' },
+  ] },
+  { key: 'cmf', title: 'CMF – colour, material & finish', blurb: 'Material innovation, surface treatments, manufacturing techniques, colour forecasting, sustainability and tactile experience.', sites: [
+    { n: 'MaterialDistrict', d: 'materialdistrict.com', o: 'Netherlands', f: 'Innovative materials, textures and sustainability', s: 1 },
+    { n: 'Material ConneXion', d: 'materialconnexion.com', o: 'USA', f: 'Advanced materials and manufacturing innovations', s: 1, p: 1 },
+    { n: 'materiO', d: 'materio.com', o: 'France', f: 'Unconventional materials and emerging technologies', p: 1 },
+    { n: 'WGSN', d: 'wgsn.com', o: 'UK', f: 'Consumer trends, CMF forecasting and future lifestyles', s: 1, p: 1 },
+    { n: 'Coloro', d: 'coloro.com', o: 'UK / China', f: 'Colour forecasting, palettes and colour systems' },
+    { n: 'Pantone', d: 'pantone.com', o: 'USA', f: 'Global colour trends and colour combinations' },
+    { n: 'NCS Colour', d: 'ncscolour.com', o: 'Sweden', f: 'Colour trends, relationships and applications' },
+    { n: 'YANG DESIGN', d: 'yang-design.com', o: 'China', f: 'Chinese consumer trends and cross-industry CMF research', s: 1 },
+    { n: '涟一 Lianyi CMF', d: 'lianyicmf.com', o: 'China', f: 'Surface treatments, appliances, automotive CMF and colour trends', s: 1 },
+    { n: 'Material Bank', d: 'materialbank.com', o: 'USA / Global', f: 'Physical materials, finishes and surface samples' },
+    { n: 'DesignDB', d: 'designdb.com', o: 'South Korea', f: 'Korean design research, CMF and emerging trends' },
+    { n: 'Colour Hive', d: 'colourhive.com', o: 'UK', f: 'Colour, material and finish forecasting', p: 1 },
+  ] },
+  { key: 'auto', title: 'Automotive & transportation', blurb: 'Complex surfaces, lighting integration, mechanical detailing, HMI and premium finishes.', sites: [
+    { n: 'Car Design News', d: 'cardesignnews.com', o: 'UK', f: 'Professional automotive design, CMF and interiors', s: 1 },
+    { n: 'Auto & Design', d: 'autodesignmagazine.com', o: 'Italy', f: 'Design development, sketches and design philosophy', s: 1 },
+    { n: 'Car Body Design', d: 'carbodydesign.com', o: 'Italy', f: 'Concept cars, surfacing and design sketches' },
+    { n: 'NetCarShow', d: 'netcarshow.com', o: 'International', f: 'High-resolution automotive photography and details', s: 1 },
+    { n: 'Car Design Award', d: 'cardesignaward.org', o: 'Italy', f: 'Award-winning automotive design and brand identity' },
+    { n: 'Car Watch', d: 'car.watch.impress.co.jp', o: 'Japan', f: 'Japanese automotive innovation and vehicle details' },
+    { n: 'Autohome 汽车之家', d: 'autohome.com.cn', o: 'China', f: 'Chinese vehicles, interiors, EVs and consumer trends' },
+    { n: 'Ramp', d: 'ramp.space', o: 'Germany', f: 'Automotive aesthetics, luxury and lifestyle' },
+    { n: 'Car Styling', d: 'motor-fan.jp/carstyling-jp', o: 'Japan', f: 'Japanese automotive design and historical references' },
+  ] },
+  { key: 'interior', title: 'Interior, architecture & lifestyle', blurb: 'How products fit into homes: lifestyle preferences, material combinations, furniture trends and premium design languages.', sites: [
+    { n: 'Wallpaper*', d: 'wallpaper.com', o: 'UK', f: 'Premium design, lifestyle, technology and architecture', s: 1 },
+    { n: 'Architectural Digest', d: 'architecturaldigest.com', o: 'USA / Global', f: 'Interior trends, luxury homes and lifestyle' },
+    { n: 'ArchDaily', d: 'archdaily.com', o: 'Chile / Global', f: 'Architecture, interiors and material applications', s: 1 },
+    { n: 'Archiproducts', d: 'archiproducts.com', o: 'Italy', f: 'Furniture, lighting, materials and commercial products', s: 1 },
+    { n: '谷德设计网 gooood', d: 'gooood.cn', o: 'China', f: 'Contemporary Chinese and international architecture and design', s: 1 },
+    { n: 'Yellowtrace', d: 'yellowtrace.com.au', o: 'Australia', f: 'Experimental interiors, furniture and material combinations' },
+    { n: 'Design Anthology', d: 'design-anthology.com', o: 'Asia', f: 'Asian interiors, architecture and design culture' },
+    { n: 'Casa BRUTUS', d: 'casabrutus.com', o: 'Japan', f: 'Japanese interiors, furniture and everyday objects' },
+    { n: 'Design Pataki', d: 'designpataki.com', o: 'India', f: 'Indian and international contemporary design' },
+    { n: 'Yatzer', d: 'yatzer.com', o: 'Greece', f: 'Artistic interiors, furniture and luxury aesthetics' },
+    { n: 'Casa Vogue Brasil', d: 'casavogue.globo.com', o: 'Brazil', f: 'Brazilian architecture, interiors and material trends' },
+  ] },
 ];
+const DEFAULT_SITES = SITE_GROUPS.flatMap(g => g.sites.map(x => ({
+  domain: x.d, name: x.n, origin: x.o, focus: x.f, on: !!x.s, star: !!x.s, paywall: !!x.p, group: g.key,
+})));
 
 const EXAMPLES = [
   'Bio-based materials and soft-touch finishes for portable audio',
@@ -345,7 +400,7 @@ const state = {
   view: 'search',
   settings: store.get('settings', { owner: 'Blastpheem', repo: 'inspirational-search-data', token: '' }),
   customSites: store.get('customSites', []),
-  siteOn: store.get('siteOn', null),
+  siteOn: store.get('siteOn:v2', null),
   brief: store.get('brief', ''),
   run: null,          // current results object
   board: null,        // { runId, placement:{id:cat}, selected:[ids], notes:{id:text}, dashTitle }
@@ -357,15 +412,15 @@ const state = {
 };
 const connected = () => !!(state.settings.token && state.settings.owner && state.settings.repo);
 function allSites() {
-  const on = state.siteOn || Object.fromEntries(DEFAULT_SITES.map(s => [s.domain, s.on]));
+  const on = state.siteOn || {};
   return [
-    ...DEFAULT_SITES.map(s => ({ ...s, on: !!on[s.domain] })),
-    ...state.customSites.map(d => ({ domain: d, name: d, focus: 'Added by you', custom: true, on: on[d] !== false })),
+    ...DEFAULT_SITES.map(s => ({ ...s, on: s.domain in on ? !!on[s.domain] : s.on })),
+    ...state.customSites.map(d => ({ domain: d, name: d, origin: '', focus: 'Added by you', custom: true, group: 'custom', on: on[d] !== false })),
   ];
 }
 function setSiteOn(domain, val) {
   const on = Object.fromEntries(allSites().map(s => [s.domain, s.on]));
-  on[domain] = val; state.siteOn = on; store.set('siteOn', on);
+  on[domain] = val; state.siteOn = on; store.set('siteOn:v2', on);
 }
 
 // ---------- GitHub API ----------
@@ -562,19 +617,23 @@ function viewSearch() {
 
     <div class="section-head"><h2>Where to look</h2>
       <span class="label">${sites.filter(s => s.on).length} of ${sites.length} selected</span>
-      <span class="links"><button data-all="1">All</button><button data-all="0">None</button></span></div>
-    <div class="sites">${sites.map(s => `
-      <button class="site ${s.on ? 'on' : ''}" data-site="${esc(s.domain)}">
-        <span class="check"></span><b>${esc(s.name)}</b><small>${esc(s.domain)}</small><span class="tag">${esc(s.focus)}</span>
-        ${s.custom ? `<span class="rm" data-rm="${esc(s.domain)}" title="Remove">×</span>` : ''}
-      </button>`).join('')}
-    </div>
+      <span class="links"><button data-all="star">★ Starred</button><button data-all="1">All</button><button data-all="0">None</button></span></div>
+    ${[...SITE_GROUPS, { key: 'custom', title: 'Added by you', blurb: 'Your own sources. Saved to your data repo when connected.' }].map(g => {
+      const list = sites.filter(s => s.group === g.key);
+      if (!list.length) return '';
+      return `<section class="group">
+        <div class="group-head"><h3>${esc(g.title)}</h3><span class="meta">${list.filter(s => s.on).length} of ${list.length}</span>
+          <span class="links"><button data-gall="${g.key}" data-v="1">All</button><button data-gall="${g.key}" data-v="0">None</button></span>
+          <p>${esc(g.blurb)}</p></div>
+        <div class="sites">${list.map(siteCard).join('')}</div>
+      </section>`;
+    }).join('')}
     <form class="addsite" id="addSite"><input id="newSite" placeholder="Add another website, e.g. fastcompany.com or a section like wired.com/category/design"><button class="btn ghost sm">Add site</button></form>
 
     <div class="go">
       <button class="btn" id="goBtn">Search ${sites.filter(s => s.on).length} sites →</button>
       <span class="hint">${connected()
-        ? 'Runs as a GitHub Action in your data repo. Usually takes 1–3 minutes.'
+        ? `Runs as a GitHub Action in your data repo. Usually takes 2–5 minutes${sites.filter(s => s.on).length > 20 ? ' — many sites selected, so it may take longer' : ''}.`
         : 'Demo mode: this opens a sample board. <a href="#" id="openSettings">Connect GitHub</a> to run live searches.'}</span>
     </div>
 
@@ -587,6 +646,16 @@ function viewSearch() {
       ${connected() && recent === null ? '<p class="meta">Loading…</p>' : ''}
     </div>
   </div>`;
+}
+
+function siteCard(s) {
+  return `<button class="site ${s.on ? 'on' : ''}" data-site="${esc(s.domain)}" title="${esc(s.focus)}">
+    <span class="check"></span><b>${esc(s.name)}${s.star ? ' <span class="star">★</span>' : ''}</b>
+    <small>${esc(s.domain)}${s.origin ? ' · ' + esc(s.origin) : ''}</small>
+    <span class="focus">${esc(s.focus)}</span>
+    ${s.paywall ? '<span class="tag">Partly subscription-only</span>' : ''}
+    ${s.custom ? `<span class="rm" data-rm="${esc(s.domain)}" title="Remove">×</span>` : ''}
+  </button>`;
 }
 
 function viewProgress() {
@@ -774,7 +843,8 @@ function bind() {
     }
     const s = allSites().find(x => x.domain === b.dataset.site); setSiteOn(s.domain, !s.on); render();
   });
-  app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { allSites().forEach(s => setSiteOn(s.domain, b.dataset.all === '1')); render(); });
+  app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const v = b.dataset.all; allSites().forEach(s => setSiteOn(s.domain, v === 'star' ? !!s.star : v === '1')); render(); });
+  app.querySelectorAll('[data-gall]').forEach(b => b.onclick = () => { allSites().filter(s => s.group === b.dataset.gall).forEach(s => setSiteOn(s.domain, b.dataset.v === '1')); render(); });
   const add = $('#addSite');
   if (add) add.onsubmit = e => {
     e.preventDefault();

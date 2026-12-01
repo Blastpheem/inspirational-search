@@ -41,11 +41,12 @@ A landscape-survey tool for designers. Describe what you're looking for, pick th
 | How | Claude searches only the selected domains (web search tool), then reads and classifies what it finds | Reads each site's RSS feed and keeps posts that match your words |
 | Reach | The sites' whole archives, as indexed by search | Only each site's latest ~10–50 posts |
 | Categorising | Classified by Claude, with a summary and a "why it matters" line | Keyword rules |
-| Cost | Web search is $10 per 1,000 searches plus token usage, so a typical run costs cents. Each run uses up to 2 searches per site (max 20). | Free |
+| Cost | Web search is $10 per 1,000 searches plus token usage. Sites are searched in batches of 8, with up to 2 searches per site, so the 18 starred sites cost roughly 36 searches (about $0.36) plus tokens. | Free |
 
 Both modes run on GitHub Actions. A private repo gets 2,000 free Actions minutes a month, and a search takes 1–3 minutes.
 
 ## Files
 
 - `index.html` is the whole app (HTML, CSS and JS in one file, no build step).
-- To change the default list of websites, edit `DEFAULT_SITES` near the top of the script. Sites you add in the app are saved to `config/settings.json` in the data repo.
+- The site library (50 sources in 4 groups: industrial & product design, CMF, automotive, interior/architecture/lifestyle) is `SITE_GROUPS` near the top of the script. Starred sites (`s: 1`) are selected by default; `p: 1` marks sites that are partly subscription-only.
+- Non-English sources (Chinese, Japanese, Korean, Portuguese) are searched by Claude and returned in English. RSS mode can't translate, so it works best on English sites. Sites you add in the app are saved to `config/settings.json` in the data repo.
