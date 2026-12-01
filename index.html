@@ -214,6 +214,32 @@ h1.hero em{color:var(--muted)}
 .modal .status{margin-right:auto;font-size:12px;color:var(--muted)}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:13px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.2)}
 
+/* mode chooser + key help */
+#gate .modal{z-index:45}
+.box.wide{max-width:760px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 18px}
+.modes.three{grid-template-columns:repeat(3,1fr)}
+.box.wide{max-width:880px}
+details.howto-wrap{background:var(--paper);border-radius:10px;padding:10px 14px;margin:0 0 14px}
+details.howto-wrap summary{cursor:pointer;font-weight:600;font-size:13px}
+details.howto-wrap ol{margin-top:12px}
+.mode-card{text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:6px}
+.mode-card:hover{border-color:var(--faint)}
+.mode-card.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--card)}
+.mode-card b{font-family:var(--serif);font-weight:400;font-size:24px;line-height:1.1}
+.mode-card .sub{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.mode-card ul{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+.mode-card li{margin:2px 0}
+.keyfield{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--paper);outline:none;font-family:ui-monospace,Menlo,monospace;font-size:13px;-webkit-text-security:disc;text-security:disc}
+.keyfield:focus{border-color:var(--ink)}
+.keynote{display:flex;gap:10px;align-items:flex-start;background:#eef3ea;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#34502a;margin:10px 0 0}
+.linkbtn{border:0;background:none;padding:0;color:var(--ink);text-decoration:underline;font-size:inherit}
+ol.howto{margin:0 0 16px;padding-left:20px}
+ol.howto li{margin:0 0 10px;line-height:1.5}
+ol.howto code{background:var(--paper);border:1px solid var(--line2);border-radius:4px;padding:1px 5px;font-size:12px}
+.modebtn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:500}
+.modebtn.ai{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+@media (max-width:760px){.modes,.modes.three{grid-template-columns:1fr}}
 @media (max-width:900px){
   header.top{padding:12px 16px;gap:12px;flex-wrap:wrap}
   main{padding:0 16px 60px}
@@ -238,10 +264,12 @@ h1.hero em{color:var(--muted)}
     <button data-view="dashboard">Dashboard</button>
   </nav>
   <div class="spacer"></div>
+  <button class="modebtn" id="modeBtn" title="Change search mode">Choose mode</button>
   <span class="pill" id="connPill"><span class="dot"></span><span id="connText">Demo mode</span></span>
   <button class="iconbtn" id="settingsBtn">Settings</button>
 </header>
 <main id="app"></main>
+<div id="gate"></div>
 <div id="layer"></div>
 
 <script>
@@ -395,6 +423,14 @@ function thumbHtml(item) {
 }
 window.__ph = id => { const it = state.run?.items.find(i => i.id === id); return it ? placeholder(it) : ''; };
 
+// ---------- search mode & API key ----------
+// The Claude API key lives ONLY in this variable, in this tab's memory.
+// It is never written to localStorage, cookies, the URL, GitHub, or any file,
+// and it is gone as soon as the page is closed or reloaded.
+let sessionKey = '';
+const AI_MODEL = 'claude-sonnet-5-5';
+const OPENAI_MODEL = 'gpt-6.2-astra';
+
 // ---------- state ----------
 const state = {
   view: 'search',
@@ -409,6 +445,8 @@ const state = {
   recent: null,
   searching: null,    // { runId, started, step, error, runUrl }
   openItem: null,
+  mode: null,         // 'rss' | 'ai' — asked on every open, never saved
+  provider: null,     // 'claude' | 'openai' when mode is 'ai'
 };
 const connected = () => !!(state.settings.token && state.settings.owner && state.settings.repo);
 function allSites() {
@@ -500,6 +538,10 @@ function toggleSel(id) {
   i >= 0 ? s.splice(i, 1) : s.push(id); saveBoard();
 }
 
+// ---------- runs kept in this browser (AI searches without GitHub) ----------
+const localRuns = () => store.get('localRuns', []);
+function saveLocalRun(run) { store.set('localRuns', [run, ...localRuns().filter(r => r.id !== run.id)].slice(0, 8)); }
+
 // ---------- searching ----------
 function makeRunId() {
   const d = new Date(); const p = n => String(n).padStart(2, '0');
@@ -510,7 +552,12 @@ async function startSearch() {
   const sites = allSites().filter(s => s.on).map(s => s.domain);
   if (!query) { toast('Type what you are looking for first'); $('#brief')?.focus(); return; }
   if (!sites.length) { toast('Pick at least one website'); return; }
-  if (!connected()) { openRun(DEMO); toast('Showing the sample board. Connect GitHub in Settings to search live.', 4000); return; }
+  if (!state.mode) { modeGate(); return; }
+  if (state.mode === 'ai') {
+    if (!sessionKey) { modeGate(); return; }
+    return aiSearch(query, sites);
+  }
+  if (!connected()) { openRun(DEMO); toast('Standard RSS searches run on your GitHub. Showing the sample board until you connect it in Settings.', 5000); return; }
 
   const runId = makeRunId();
   state.searching = { runId, query, started: Date.now(), step: 1, error: null, runUrl: null };
@@ -518,7 +565,7 @@ async function startSearch() {
   try {
     await gh(repoPath('/actions/workflows/search.yml/dispatches'), {
       method: 'POST',
-      body: JSON.stringify({ ref: 'main', inputs: { run_id: runId, query, sites: sites.join(',') } }),
+      body: JSON.stringify({ ref: 'main', inputs: { run_id: runId, query, sites: sites.join(','), mode: 'rss' } }),
     });
   } catch (e) {
     state.searching.error = e.message + ' — check Settings (token needs Actions: read & write on the data repo).';
@@ -526,6 +573,197 @@ async function startSearch() {
   }
   poll(runId);
 }
+// ---------- AI-driven search (runs in this tab; key goes only to api.anthropic.com) ----------
+const AI_SYSTEM = 'You are a design research assistant building a landscape survey for an industrial / product designer. ' +
+  'You find recent, concrete, visual examples: articles, product launches, CMF (colour, material, finish) developments, innovations and visual inspiration. ' +
+  'Prefer specific items (one product, one material, one project) over listicles, tag pages or home pages. Write summaries in your own words.';
+function aiPrompt(query, domains) {
+  return `Design brief: "${query}"
+
+Search ONLY these sources: ${domains.join(', ')}.
+Spread your searches across the sources so each one is covered. Find up to 20 relevant items, newest first where possible.
+Some sources are in Chinese, Japanese, Korean or Portuguese: search them in their own language where that helps, but write every field in English (translate titles).
+Some sources are partly behind a subscription: use what is publicly visible and skip items you cannot see.
+
+Classify each item with exactly one category:
+- "article": news, opinion, trend pieces
+- "product": a product launch, release or collection
+- "cmf": colour, material or finish developments
+- "innovation": new technology, research, prototypes, processes
+- "visual": visual inspiration — installations, exhibitions, campaigns, concepts
+
+Reply with ONLY a JSON array, no other text. Each object:
+{"title": string, "url": string (the exact page URL), "source": domain, "date": "YYYY-MM-DD" or "",
+ "category": one of the five above, "summary": 1-2 sentences in your own words,
+ "tags": 3-6 short keywords, "why": one short line on why it matters for the brief}`;
+}
+function claudeHeaders() {
+  return { 'x-api-key': sessionKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' };
+}
+async function claudeError(res) {
+  let m = `HTTP ${res.status}`;
+  try { const j = await res.json(); m = j.error?.message || m; } catch {}
+  if (res.status === 401) m = 'The API key was not accepted. Check it and try again.';
+  return new Error(m);
+}
+function parseJsonArray(text) {
+  const a = text.indexOf('['), b = text.lastIndexOf(']');
+  if (a < 0 || b <= a) return [];
+  try { const v = JSON.parse(text.slice(a, b + 1)); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+async function claudeBatch(domains, query) {
+  let messages = [{ role: 'user', content: aiPrompt(query, domains) }];
+  for (let turn = 0; turn < 5; turn++) {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: claudeHeaders(),
+      body: JSON.stringify({
+        model: AI_MODEL, max_tokens: 12000, system: AI_SYSTEM, messages,
+        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Math.min(16, Math.max(4, domains.length * 2)), allowed_domains: domains }],
+      }),
+    });
+    if (!res.ok) throw await claudeError(res);
+    const data = await res.json();
+    if (data.stop_reason === 'pause_turn') { messages = [...messages, { role: 'assistant', content: data.content }]; continue; }
+    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+    return { items: parseJsonArray(text), searches: data.usage?.server_tool_use?.web_search_requests || 0 };
+  }
+  return { items: [], searches: 0 };
+}
+function cleanAiItem(i) {
+  if (!i || !i.title || !/^https?:\/\//.test(i.url || '')) return null;
+  let host = ''; try { host = normDomain(new URL(i.url).hostname); } catch { return null; }
+  const d = new Date(i.date || '');
+  return {
+    id: hashNum(i.url).toString(16) + hashNum(i.title).toString(16).slice(0, 4),
+    title: String(i.title), url: String(i.url), source: host,
+    date: isNaN(d) ? '' : d.toISOString().slice(0, 10),
+    category: CAT[i.category] ? i.category : 'article',
+    summary: String(i.summary || ''), tags: Array.isArray(i.tags) ? i.tags.map(String).slice(0, 6) : [],
+    why: String(i.why || ''), image: '', origin: 'ai',
+  };
+}
+// ---------- ChatGPT (OpenAI Responses API with web search) ----------
+function openaiHeaders() { return { Authorization: 'Bearer ' + sessionKey, 'content-type': 'application/json' }; }
+async function openaiError(res) {
+  let m = `HTTP ${res.status}`;
+  try { const j = await res.json(); m = j.error?.message || m; } catch {}
+  if (res.status === 401) m = 'The API key was not accepted. Check it and try again.';
+  if (res.status === 429 && /quota|billing/i.test(m)) m = 'Your OpenAI account has no credit left. Add credits under Billing and try again.';
+  return new Error(m);
+}
+async function openaiBatch(domains, query) {
+  // OpenAI filters take bare domains (no paths); subdomains are included automatically.
+  const hosts = [...new Set(domains.map(d => d.split('/')[0]))];
+  const res = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST', headers: openaiHeaders(),
+    body: JSON.stringify({
+      model: OPENAI_MODEL, instructions: AI_SYSTEM, input: aiPrompt(query, domains),
+      tools: [{ type: 'web_search', filters: { allowed_domains: hosts } }],
+    }),
+  });
+  if (!res.ok) throw await openaiError(res);
+  const data = await res.json();
+  const text = (data.output || []).filter(o => o.type === 'message')
+    .flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('\n');
+  const searches = (data.output || []).filter(o => o.type === 'web_search_call').length;
+  return { items: parseJsonArray(text), searches };
+}
+
+const PROVIDERS = {
+  claude: {
+    name: 'Claude', company: 'Anthropic', prefix: 'sk-ant-', batch: (d, q) => claudeBatch(d, q),
+    async validate() { const r = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: claudeHeaders() }); if (!r.ok) throw await claudeError(r); },
+    steps: `
+      <li><b>Sign in to the Claude Console</b> at <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a>, or create an account. This is separate from a claude.ai chat subscription.</li>
+      <li><b>Add credits</b> under Billing if your account has none. Searches fail with a billing message when the balance is empty.</li>
+      <li><b>Open the API keys page:</b> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com/settings/keys</a></li>
+      <li><b>Click Create key.</b> If you're offered other ways to connect, choose <i>Continue with an API key</i>. Name it (e.g. <code>Inspirational Search</code>), link it to yourself, and pick an expiry.</li>
+      <li><b>Copy the key</b>, which starts with <code>sk-ant-</code>. The Console shows it only once, so keep it in a password manager. If you lose it, create a new one.</li>
+      <li><b>Paste it below.</b></li>`,
+    small: `On a company account? If <i>Create key</i> is missing, your admin may need to allow it. Web search must also be enabled for your organisation in the Console.`,
+  },
+  openai: {
+    name: 'ChatGPT', company: 'OpenAI', prefix: 'sk-', batch: (d, q) => openaiBatch(d, q),
+    async validate() { const r = await fetch('https://api.openai.com/v1/models', { headers: openaiHeaders() }); if (!r.ok) throw await openaiError(r); },
+    steps: `
+      <li><b>Sign in to the OpenAI API platform</b> at <a href="https://platform.openai.com/" target="_blank" rel="noopener">platform.openai.com</a>, or sign up. This is separate from chatgpt.com, and a ChatGPT Plus or Pro plan doesn't include API access.</li>
+      <li><b>Add credits.</b> The API is prepaid: go to <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener">Settings → Billing</a> and click <i>Add credit</i>. You may be asked to verify a phone number.</li>
+      <li><b>Open the API keys page:</b> <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a></li>
+      <li><b>Click Create new secret key.</b> Name it (e.g. <code>Inspirational Search</code>) and pick a project.</li>
+      <li><b>Copy the key</b>, which starts with <code>sk-</code>. It's shown only once, so keep it in a password manager. If you lose it, create a new one and revoke the old one.</li>
+      <li><b>Paste it below.</b></li>`,
+    small: `On a company account? Project members can create keys for projects they belong to; ask an owner if the button is missing.`,
+  },
+};
+
+let ticker = null;
+async function aiSearch(query, sites) {
+  const runId = makeRunId();
+  const batches = [];
+  for (let i = 0; i < sites.length; i += 8) batches.push(sites.slice(i, i + 8));
+  state.searching = { runId, query, started: Date.now(), step: 1, ai: true, done: 0, total: batches.length, error: null };
+  state.view = 'search'; render();
+  clearInterval(ticker); ticker = setInterval(() => { if (state.searching?.runId === runId && state.view === 'search' && !$('#layer').innerHTML) render(); }, 1000);
+  const notes = [], items = [];
+  let next = 0, fatal = null;
+  await Promise.all([0, 1].map(async () => {
+    while (next < batches.length && !fatal && state.searching?.runId === runId) {
+      const b = batches[next++];
+      try {
+        const r = await PROVIDERS[state.provider].batch(b, query);
+        const clean = r.items.map(cleanAiItem).filter(Boolean);
+        items.push(...clean);
+        notes.push(`${b.join(', ')}: ${r.searches} web searches, ${clean.length} items.`);
+      } catch (e) {
+        notes.push(`${b.join(', ')}: ${e.message}`);
+        if (/not accepted|credit|billing|permission|disabled/i.test(e.message) || e instanceof TypeError) fatal = e;
+      }
+      if (state.searching?.runId === runId) state.searching.done++;
+    }
+  }));
+  clearInterval(ticker);
+  if (state.searching?.runId !== runId) return; // user stopped waiting
+  if (fatal && !items.length) {
+    state.searching.error = (fatal instanceof TypeError ? `Could not reach the ${PROVIDERS[state.provider].company} API from this browser. ` : '') + fatal.message;
+    render(); return;
+  }
+  const seen = new Set();
+  const unique = items.filter(i => { const k = i.url.replace(/[?#].*$/, '').replace(/\/$/, ''); if (seen.has(k)) return false; seen.add(k); return true; });
+  const run = { id: runId, query, sites, createdAt: new Date().toISOString(), status: 'ok', mode: 'ai', provider: PROVIDERS[state.provider].name, notes, items: unique, enriched: false };
+  if (connected()) {
+    state.searching.step = 2; render();
+    try {
+      await writeJson(`results/${runId}.json`, run, null, `AI search results: ${runId}`);
+      // Ask the Action to fetch preview images. No key is sent — it isn't needed for this step.
+      await gh(repoPath('/actions/workflows/search.yml/dispatches'), { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { run_id: runId, mode: 'enrich' } }) });
+      enrichPoll(runId);
+    } catch (e) { notes.push('Could not save to GitHub: ' + e.message); saveLocalRun(run); }
+  } else {
+    run.notes.push('GitHub is not connected, so this search is saved in this browser only and has no preview images.');
+    saveLocalRun(run);
+  }
+  state.searching = null; state.recent = null; if (connected()) loadRecent();
+  await openRun(run);
+}
+async function enrichPoll(runId, tries = 0) {
+  if (tries > 45) return;
+  await new Promise(r => setTimeout(r, 8000));
+  try {
+    const r = await readJson(`results/${runId}.json`);
+    if (r?.data?.enriched) {
+      if (state.run?.id === runId) {
+        const imgs = Object.fromEntries(r.data.items.map(i => [i.id, i]));
+        state.run.items.forEach(i => { const x = imgs[i.id]; if (x) { i.image = x.image || i.image; i.summary = i.summary || x.summary; i.date = i.date || x.date; } });
+        state.run.enriched = true;
+        if (!state.openItem && state.view !== 'search') render();
+        toast('Preview images added');
+      }
+      return;
+    }
+  } catch {}
+  enrichPoll(runId, tries + 1);
+}
+
 async function poll(runId) {
   const s = state.searching;
   if (!s || s.runId !== runId) return;
@@ -562,6 +800,8 @@ async function openRun(run) {
 }
 async function openRunById(id) {
   if (id === 'demo') return openRun(DEMO);
+  const local = localRuns().find(r => r.id === id);
+  if (local) return openRun(local);
   try { const r = await readJson(`results/${id}.json`); if (r) return openRun(r.data); toast('Results not found'); }
   catch (e) { toast(e.message, 4000); }
 }
@@ -598,6 +838,9 @@ function render() {
     b.classList.toggle('on', b.dataset.view === state.view);
     b.disabled = b.dataset.view !== 'search' && !state.run;
   });
+  const mb = $('#modeBtn');
+  mb.textContent = state.mode === 'ai' ? `AI · ${PROVIDERS[state.provider].name} · key in memory` : state.mode === 'rss' ? 'Standard RSS' : 'Choose mode';
+  mb.classList.toggle('ai', state.mode === 'ai');
   $('#connPill').classList.toggle('live', connected());
   $('#connText').textContent = connected() ? `${state.settings.owner}/${state.settings.repo}` : 'Demo mode';
   const app = $('#app');
@@ -632,7 +875,9 @@ function viewSearch() {
 
     <div class="go">
       <button class="btn" id="goBtn">Search ${sites.filter(s => s.on).length} sites →</button>
-      <span class="hint">${connected()
+      <span class="hint">${state.mode === 'ai'
+        ? `AI-driven: ${PROVIDERS[state.provider]?.name} searches these sites using your key (roughly $${(sites.filter(s => s.on).length * 0.02).toFixed(2)} in web searches plus tokens, billed by ${PROVIDERS[state.provider]?.company}).${connected() ? '' : ' Connect GitHub to save results and get preview images.'}`
+        : connected()
         ? `Runs as a GitHub Action in your data repo. Usually takes 2–5 minutes${sites.filter(s => s.on).length > 20 ? ' — many sites selected, so it may take longer' : ''}.`
         : 'Demo mode: this opens a sample board. <a href="#" id="openSettings">Connect GitHub</a> to run live searches.'}</span>
     </div>
@@ -641,6 +886,7 @@ function viewSearch() {
       <div class="section-head"><h2>Previous searches</h2></div>
       <div class="recent-list">
         ${(recent || []).map(r => `<button class="recent-item" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} items · ${r.sites?.length || 0} sites${r.status === 'error' ? ' · failed' : ''}</small></button>`).join('')}
+        ${localRuns().filter(l => !(recent || []).some(r => r.id === l.id)).map(r => `<button class="recent-item" data-open="${esc(r.id)}"><div class="q">${esc(r.query)}</div><small>${fmtDate(r.createdAt?.slice(0,10))} · ${r.items?.length || 0} items · saved in this browser</small></button>`).join('')}
         <button class="recent-item" data-open="demo"><div class="q">${esc(DEMO.query)}</div><small>Sample board · ${DEMO.items.length} items</small></button>
       </div>
       ${connected() && recent === null ? '<p class="meta">Loading…</p>' : ''}
@@ -665,11 +911,12 @@ function viewProgress() {
   return `<div class="progress">
     <span class="label">Searching · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
     <h2>${esc(s.query)}</h2>
-    <p>You can leave this page; results are saved to your repo and appear under Previous searches.</p>
+    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : 'You can leave this page; results are saved to your repo and appear under Previous searches.'}</p>
     <div class="steps">
-      ${step(1, 'Starting the search on GitHub')}
+      ${s.ai ? `${step(1, `${PROVIDERS[state.provider]?.name || 'AI'} is searching the sites — batch ${Math.min(s.done + 1, s.total)} of ${s.total}`)}
+      ${connected() ? step(2, 'Saving results to GitHub') : ''}` : `${step(1, 'Starting the search on GitHub')}
       ${step(2, 'Searching the websites and collecting images')}
-      ${step(3, 'Saving results')}
+      ${step(3, 'Saving results')}`}
     </div>
     ${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}
     <div style="display:flex;gap:8px;justify-content:center">
@@ -696,7 +943,7 @@ function viewBoard() {
     <div class="board-head">
       <div><span class="label">Landscape · ${run.items.length} finds</span>
       <h1>${esc(run.query)}</h1>
-      <div class="meta">${fmtDate(run.createdAt?.slice(0,10))} · ${run.sites.length} websites · ${run.mode === 'ai' ? 'AI web search' : run.mode === 'sample' ? 'sample data' : 'RSS feeds'}</div></div>
+      <div class="meta">${fmtDate(run.createdAt?.slice(0,10))} · ${run.sites.length} websites · ${run.mode === 'ai' ? `AI-driven search${run.provider ? ' (' + esc(run.provider) + ')' : ''}` : run.mode === 'sample' ? 'sample data' : 'RSS feeds'}</div></div>
     </div>
     <div class="toolbar">
       <input id="fText" placeholder="Filter cards…" value="${esc(state.filter.text)}">
@@ -799,6 +1046,76 @@ function openDrawer(id) {
   $('#dNote').oninput = e => { const v = e.target.value; v ? state.board.notes[id] = v : delete state.board.notes[id]; saveBoard(); };
 }
 
+function modeGate() {
+  const g = $('#gate');
+  const cur = state.mode === 'ai' ? state.provider : state.mode;
+  g.innerHTML = `<div class="modal" id="modeModal"><div class="box wide" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <span class="label">Before you start</span>
+    <h2 id="mTitle">How should this session search?</h2>
+    <p>You choose this each time you open the app. API keys are never saved.</p>
+    <div class="modes three">
+      <button class="mode-card ${cur === 'rss' ? 'on' : ''}" data-pick="rss">
+        <span class="sub">Free</span><b>Standard (RSS)</b>
+        <ul><li>Reads each site's RSS feed and keeps posts that match your brief</li><li>Latest posts only; best on English-language sites</li><li>Runs on your GitHub, so it needs GitHub connected</li></ul>
+      </button>
+      <button class="mode-card ${cur === 'claude' ? 'on' : ''}" data-pick="claude">
+        <span class="sub">AI-driven · your Anthropic key</span><b>Claude</b>
+        <ul><li>Searches each site's archive, not just recent posts</li><li>Translates non-English sources</li><li>Sorts, summarises and explains each find</li><li>About $0.02 per site plus tokens</li></ul>
+      </button>
+      <button class="mode-card ${cur === 'openai' ? 'on' : ''}" data-pick="openai">
+        <span class="sub">AI-driven · your OpenAI key</span><b>ChatGPT</b>
+        <ul><li>Searches each site's archive, not just recent posts</li><li>Translates non-English sources</li><li>Sorts, summarises and explains each find</li><li>Web searches are $10 per 1,000, plus tokens</li></ul>
+      </button>
+    </div>
+    ${!connected() ? `<div class="keynote" style="background:#fbf3d8;color:#6b5200"><span>ⓘ</span><span>GitHub isn't connected. Standard searches need it; AI searches work without it but are saved only in this browser, with no preview images. <button class="linkbtn" id="mConnect">Connect GitHub</button></span></div>` : ''}
+  </div></div>`;
+  g.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+    const p = b.dataset.pick;
+    if (p === 'rss') { sessionKey = ''; state.mode = 'rss'; state.provider = null; g.innerHTML = ''; render(); toast('Standard RSS mode'); return; }
+    keyModal(p);
+  });
+  if ($('#mConnect')) $('#mConnect').onclick = settingsModal;
+}
+
+// Provider popup: how to get a key + the key field. The key goes into `sessionKey` (memory) only.
+function keyModal(p) {
+  const P = PROVIDERS[p];
+  $('#layer').innerHTML = `<div class="modal" id="keyModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="kTitle">
+    <span class="label">AI-driven mode · ${P.company}</span>
+    <h2 id="kTitle">Use ${P.name} with your API key</h2>
+    <details class="howto-wrap" open><summary>How to get an ${P.company} API key (about 2 minutes)</summary>
+      <ol class="howto">${P.steps}</ol>
+      <p style="font-size:12.5px">${P.small}</p>
+    </details>
+    <div class="field"><span class="label">${P.name} API key</span>
+      <input id="kKey" class="keyfield" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${P.prefix}…" aria-label="${P.name} API key"></div>
+    <div class="keynote"><span>🔒</span><span>Your key stays in this tab's memory and is sent only to ${P.company}. It is never saved in your browser, on GitHub or anywhere else. It's cleared when you close or reload the app, so you'll paste it again next time. Usage is billed to your ${P.company} account.</span></div>
+    <div class="actions"><span class="status" id="kStatus"></span>
+      <button class="btn ghost sm" id="kBack">Back</button><button class="btn sm" id="kGo">Check key & continue</button></div>
+  </div></div>`;
+  const input = $('#kKey'); setTimeout(() => input.focus(), 50);
+  const close = () => { $('#layer').innerHTML = ''; };
+  $('#kBack').onclick = close;
+  input.onkeydown = e => { if (e.key === 'Enter') $('#kGo').click(); };
+  $('#kGo').onclick = async () => {
+    const key = input.value.trim();
+    if (!key) { $('#kStatus').textContent = 'Paste your API key first.'; return; }
+    $('#kStatus').textContent = 'Checking key…'; $('#kGo').disabled = true;
+    const prev = sessionKey; sessionKey = key;
+    try {
+      await P.validate();
+      input.value = '';
+      state.mode = 'ai'; state.provider = p;
+      close(); $('#gate').innerHTML = ''; render();
+      toast(`${P.name} mode on. Your key is in memory only.`);
+    } catch (e) {
+      sessionKey = prev;
+      $('#kStatus').textContent = e instanceof TypeError ? `Could not reach ${P.company}. Check your connection.` : e.message;
+      $('#kGo').disabled = false;
+    }
+  };
+}
+
 function settingsModal() {
   const s = state.settings;
   $('#layer').innerHTML = `<div class="modal" id="modal"><div class="box">
@@ -826,6 +1143,7 @@ function settingsModal() {
       if (!wf) throw new Error('Connected, but .github/workflows/search.yml is missing in that repo.');
       store.set('settings', state.settings);
       close(); toast('Connected to ' + repo.full_name);
+      if ($('#modeModal')) modeGate();
       state.recent = null; loadRecent(); loadCustomSitesFromRepo(); render();
     } catch (e) { $('#sStatus').textContent = e.message; }
   };
@@ -901,11 +1219,16 @@ function bind() {
 
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => { if (!b.disabled) { state.view = b.dataset.view; render(); window.scrollTo(0, 0); } });
 $('#settingsBtn').onclick = settingsModal;
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#layer').innerHTML) { $('#layer').innerHTML = ''; render(); } });
+$('#modeBtn').onclick = () => modeGate();
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#layer').innerHTML) { $('#layer').innerHTML = ''; if (!$('#modeModal')) render(); } });
+// Belt and braces: drop the key from memory when the page is closed or hidden for good.
+window.addEventListener('pagehide', () => { sessionKey = ''; });
 
 // ---------- boot ----------
 (async function boot() {
+  try { localStorage.removeItem('is:apiKey'); } catch {}
   render();
+  modeGate();
   if (connected()) { loadRecent(); loadCustomSitesFromRepo(); }
   else state.recent = [];
   const last = store.get('lastRun', null);

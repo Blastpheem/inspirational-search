@@ -13,40 +13,46 @@ A landscape-survey tool for designers. Describe what you're looking for, pick th
  │  GitHub Pages, public    │       Action via the API      │                                     │
  │  – search box + sites    │                               │  .github/workflows/search.yml       │
  │  – Kanban board          │ ◀──── 3. app polls for ────── │  scripts/search.mjs                 │
- │  – dashboard             │       results/<id>.json       │    • Claude web search (if API key) │
- │  (no secrets in code)    │                               │    • or RSS feeds (no key)          │
+ │  – dashboard             │       results/<id>.json       │    • RSS search                     │
+ │  (no secrets in code)    │                               │    • preview images for AI results  │
  └──────────────────────────┘ ───── 4. saves board ──────▶ │    • grabs each page's preview image│
                                     boards/<id>.json        │  2. commits results/<id>.json       │
                                                             └─────────────────────────────────────┘
 ```
 
+- **AI searches** (Claude or ChatGPT) run in your browser with your own key, held in memory only.
 - **This repo** holds only the web page. It is public so GitHub Pages can host it for free, and it contains no data or keys.
 - **`inspirational-search-data`** is private. It holds the search engine (a GitHub Action) and everything you produce: search results, board layouts, notes and dashboard selections.
 - The browser talks to GitHub directly using a personal access token that you paste into **Settings**. It is stored only in your browser.
 
-## Setup (about 10 minutes)
+## Setup (about 5 minutes)
 
 1. **Turn on GitHub Pages** for this repo: *Settings → Pages → Build and deployment → Source: Deploy from a branch → `main` / `(root)` → Save*. The app appears at the URL above within a minute or two.
 2. **Create a token** at https://github.com/settings/personal-access-tokens/new
    - Repository access: *Only select repositories* → `inspirational-search-data`
    - Permissions: **Actions: Read and write**, **Contents: Read and write**
-3. **(Recommended) Add a Claude API key** so searches use AI web search instead of RSS feeds:
-   `inspirational-search-data` → *Settings → Secrets and variables → Actions → New repository secret* → name `ANTHROPIC_API_KEY`. Create the key in the Claude Console (https://console.anthropic.com).
-4. Open the app → **Settings** → paste the token → **Save & test**.
+3. Open the app → **Settings** → paste the token → **Save & test**.
 
-## Search modes
+## Choosing how to search
 
-| | With `ANTHROPIC_API_KEY` | Without a key |
-|---|---|---|
-| How | Claude searches only the selected domains (web search tool), then reads and classifies what it finds | Reads each site's RSS feed and keeps posts that match your words |
-| Reach | The sites' whole archives, as indexed by search | Only each site's latest ~10–50 posts |
-| Categorising | Classified by Claude, with a summary and a "why it matters" line | Keyword rules |
-| Cost | Web search is $10 per 1,000 searches plus token usage. Sites are searched in batches of 8, with up to 2 searches per site, so the 18 starred sites cost roughly 36 searches (about $0.36) plus tokens. | Free |
+Every time the app opens it asks how this session should search:
 
-Both modes run on GitHub Actions. A private repo gets 2,000 free Actions minutes a month, and a search takes 1–3 minutes.
+| | Standard (RSS) | AI-driven: Claude | AI-driven: ChatGPT |
+|---|---|---|---|
+| Needs | GitHub connected | Your Anthropic API key | Your OpenAI API key |
+| How | GitHub Action reads each site's RSS feed and keeps posts matching your words | Claude web search, limited to the selected sites | OpenAI web search, limited to the selected sites |
+| Reach | Latest ~10–50 posts per site; English sites work best | Whole archives; translates non-English sources | Whole archives; translates non-English sources |
+| Cost | Free | $10 per 1,000 web searches + tokens (~$0.02 per site) | $10 per 1,000 web searches + tokens |
+
+Picking Claude or ChatGPT opens a popup with step-by-step instructions for getting a key and a field to paste it.
+
+**API keys are never stored.** The key lives only in the open tab's memory and is sent only to Anthropic or OpenAI. AI searches run in the browser, so the key never reaches GitHub, localStorage, cookies or the URL. Closing or reloading the app clears it, and you paste it again next time.
+
+After an AI search, the results (not the key) are saved to the data repo, and a GitHub Action adds preview images from each page. Without GitHub connected, AI results are kept in this browser only and have no preview images.
 
 ## Files
 
 - `index.html` is the whole app (HTML, CSS and JS in one file, no build step).
 - The site library (50 sources in 4 groups: industrial & product design, CMF, automotive, interior/architecture/lifestyle) is `SITE_GROUPS` near the top of the script. Starred sites (`s: 1`) are selected by default; `p: 1` marks sites that are partly subscription-only.
-- Non-English sources (Chinese, Japanese, Korean, Portuguese) are searched by Claude and returned in English. RSS mode can't translate, so it works best on English sites. Sites you add in the app are saved to `config/settings.json` in the data repo.
+- Non-English sources (Chinese, Japanese, Korean, Portuguese) are translated to English in the AI modes. RSS mode can't translate, so it works best on English sites.
+- Models: `AI_MODEL` (Claude, default `claude-sonnet-5-5`) and `OPENAI_MODEL` (default `gpt-6.2-astra`) near the top of the script. Sites you add in the app are saved to `config/settings.json` in the data repo.
