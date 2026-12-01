@@ -98,7 +98,7 @@ h1.hero em{font-style:normal;color:var(--muted)}
 .brief-cell:focus-within{background:var(--raise)}
 .play-cell{display:flex;align-items:center;justify-content:center;padding:0}
 .play{width:100%;height:100%;min-height:100px;border:0;background:none;display:flex;align-items:center;justify-content:center}
-.play::before{content:"";border-left:15px solid var(--violet);border-top:9px solid transparent;border-bottom:9px solid transparent;margin-left:4px;transition:transform .15s}
+.play::before{order:1;content:"";border-left:15px solid var(--violet);border-top:9px solid transparent;border-bottom:9px solid transparent;margin-left:4px;transition:transform .15s}
 .play:hover{background:var(--raise)}
 .play:hover::before{transform:scale(1.15)}
 .examples{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 48px}
@@ -194,6 +194,19 @@ img[data-gh]+.ph,img.loading+.ph{z-index:0}
 .log ul{margin:6px 0 0;padding-left:18px}
 .demo-banner{background:var(--navy);color:#E9EBF3;padding:12px 18px;font-size:13px;margin:0 0 20px;display:flex;gap:12px;align-items:center;font-weight:500}
 .demo-banner button{border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:6px;padding:4px 12px;font-size:12px;font-weight:600}
+
+/* ---------- pinned build bar ---------- */
+.buildbar{position:sticky;bottom:0;z-index:15;display:flex;align-items:center;gap:18px;margin:40px -1px 0;padding:14px 18px;background:rgba(220,224,234,.96);backdrop-filter:blur(8px);border:1px solid var(--line);box-shadow:0 -12px 30px -18px rgba(47,53,87,.35)}
+.bb-count{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+.bb-count b{font-weight:800;font-size:28px;letter-spacing:-.04em;line-height:1}
+.bb-count span{color:var(--muted);font-size:12px;font-weight:600}
+.bb-msg{flex:1;color:var(--muted);font-size:13px}
+.bb-go{background:var(--violet);font-size:15px;padding:12px 22px;display:inline-flex;gap:10px;align-items:center;white-space:nowrap}
+.bb-go:hover{background:#3a2ce0}
+.bb-go[aria-disabled="true"]{background:var(--faint)}
+.play{flex-direction:column;gap:6px}
+.play span{font-size:10.5px;font-weight:700;color:var(--violet);text-transform:lowercase;line-height:1.1;order:2}
+@media (max-width:760px){.buildbar{flex-wrap:wrap;gap:8px 14px}.bb-msg{flex-basis:100%;order:3}.bb-go{margin-left:auto}}
 
 /* ---------- local saving ---------- */
 .saveloc{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -359,7 +372,7 @@ img[data-gh]+.ph,img.loading+.ph{z-index:0}
 .field small{color:var(--muted);font-size:12px}
 .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;align-items:center}
 .modal .status{margin-right:auto;font-size:12.5px;color:var(--coral);font-weight:600}
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:60;box-shadow:0 12px 30px rgba(47,53,87,.35)}
+.toast{position:fixed;bottom:104px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:60;box-shadow:0 12px 30px rgba(47,53,87,.35)}
 .modes{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);border-left:1px solid var(--line);margin:8px 0 18px}
 .modes.three{grid-template-columns:repeat(3,1fr)}
 .mode-card{position:relative;text-align:left;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--cell);padding:20px 20px 22px;display:flex;flex-direction:column;gap:6px;min-height:230px;overflow:hidden}
@@ -1623,7 +1636,7 @@ function viewSearch() {
       </div>
       <div class="cell vert-cell"><span class="vert">brief — survey</span></div>
       <div class="cell brief-cell"><textarea id="brief" class="brief" aria-label="Design brief" placeholder="Describe the brief, e.g. bio-based materials and soft-touch finishes for portable audio products">${esc(state.brief)}</textarea></div>
-      <div class="cell play-cell"><button class="play" id="playBtn" title="Search" aria-label="Search"></button></div>
+      <div class="cell play-cell"><button class="play" id="playBtn" title="Build board" aria-label="Build board"><span>build<br>board</span></button></div>
     </div>
     <div class="examples">${EXAMPLES.map(e => `<button data-ex="${esc(e)}">${esc(e)}</button>`).join('')}</div>
 
@@ -1644,17 +1657,6 @@ function viewSearch() {
     }).join('')}
     <form class="addsite" id="addSite"><input id="newSite" placeholder="Add another website, e.g. fastcompany.com or a section like wired.com/category/design"><button class="btn ghost sm">Add site</button></form>
 
-    <div class="go">
-      <button class="btn" id="goBtn">Search ${sites.filter(s => s.on).length} sites →</button>
-      <span class="hint">${state.mode === 'ai'
-        ? `AI-driven: ${PROVIDERS[state.provider]?.name} searches these sites using your key (roughly $${(sites.filter(s => s.on).length * 0.02).toFixed(2)} in web searches plus tokens, billed by ${PROVIDERS[state.provider]?.company}).${connected() ? '' : ' Results are saved in this browser.'}`
-        : connected() && !helperOn()
-        ? `Runs as a GitHub Action in your data repo. Usually takes 2–5 minutes${sites.filter(s => s.on).length > 20 ? ' — many sites selected, so it may take longer' : ''}.`
-        : state.mode === 'rss' && helperOn() ? 'Free. Reads the latest posts from each site; usually under a minute.'
-        : state.mode === 'rss' ? 'Standard (RSS) search is unavailable right now. <button class="linkbtn" id="switchMode">Switch to Claude or ChatGPT</button> to search.'
-        : '<button class="linkbtn" id="switchMode">Choose how to search</button> first.'}</span>
-    </div>
-
     <div class="recent">
       <div class="section-head"><h2>Your boards</h2><span class="label">saved in this browser</span>
         <span class="links"><button id="openFile">open a board file…</button></span></div>
@@ -1665,7 +1667,7 @@ function viewSearch() {
       </div>
       ${connected() && recent === null ? '<p class="meta">Loading…</p>' : ''}
     </div>
-  </div>`;
+  </div>${buildBar()}`;
 }
 
 function suggestBanner() {
@@ -1690,6 +1692,24 @@ function siteCard(s) {
     ${s.paywall ? '<span class="tag">Partly subscription-only</span>' : ''}
     ${s.custom ? `<span class="rm" data-rm="${esc(s.domain)}" title="Remove">×</span>` : ''}
   </button>`;
+}
+
+// Pinned "Build board" bar: always visible on the search page.
+function buildBar() {
+  const sites = allSites(), n = sites.filter(s => s.on).length;
+  const ready = state.brief.trim() && n && state.mode && (state.mode === 'ai' ? !!sessionKey : helperOn() || connected());
+  const why = !state.mode ? '<button class="linkbtn" id="switchMode">Choose how to search</button> first.'
+    : state.mode === 'rss' && !helperOn() && !connected() ? `Standard search isn't available here${location.protocol === 'file:' || location.hostname.endsWith('claude.ai') || location.hostname.includes('claudeusercontent') ? ' (the preview can\'t reach other websites)' : ' until the app helper is set up'}. <button class="linkbtn" id="switchMode">Change mode</button>`
+    : !state.brief.trim() ? 'Describe what you\'re looking for above.'
+    : !n ? 'Pick at least one website.'
+    : state.mode === 'ai' ? `${esc(PROVIDERS[state.provider]?.name)} searches ${n} sites with your key${connected() ? '' : '; the board saves in this browser'}.`
+    : helperOn() ? `Free. Reads each site's latest posts; usually under a minute.`
+    : `Runs as a GitHub Action in your data repo; usually 2–5 minutes.`;
+  return `<div class="buildbar" role="region" aria-label="Build board">
+    <div class="bb-count"><b>${n}</b><span>of ${sites.length} sites</span></div>
+    <div class="bb-msg">${why}</div>
+    <button class="btn bb-go" id="goBtn" ${ready ? '' : 'aria-disabled="true"'}>Build board<span>→</span></button>
+  </div>`;
 }
 
 function viewProgress() {
