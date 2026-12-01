@@ -257,6 +257,7 @@ img[data-gh]+.ph,img.loading+.ph{z-index:0}
 .seg button.on{background:var(--violet);color:#fff}
 .dseg{margin:40px 0 -16px}
 .lenses{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.matched{margin-top:6px;font-size:11.5px;font-weight:600;color:var(--violet)}
 .lens{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--ink);background:var(--paper);border:1px solid var(--line2);border-radius:5px;padding:2px 7px;line-height:1.35}
 .lens::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--lc);flex:none}
 .cols.lens-cols{grid-template-columns:repeat(var(--ncols),minmax(250px,1fr))}
@@ -1456,14 +1457,6 @@ async function fetchPhotos(run) {
   if (state.run === run) rerenderSoon();
 }
 
-// ---------- Standard (RSS) search, run in the browser through the helper ----------
-const RSS_STOP = new Set('the a an and or for of to in on with from by at as is are be new using use about into that this these those my our we i want looking find what which how'.split(' '));
-function rssTerms(q) { return [...new Set(String(q).toLowerCase().split(/[^a-z0-9\-]+/).filter(w => w.length > 2 && !RSS_STOP.has(w)))]; }
-function rssScore(terms, title, body) {
-  const t = title.toLowerCase(), b = body.toLowerCase(); let s = 0;
-  for (const w of terms) { const st = w.length > 5 ? w.slice(0, -2) : w; if (t.includes(st)) s += 3; else if (b.includes(st)) s += 1; }
-  return s;
-}
 const TYPE_RULES = [
   ['cmf', /\b(materials?|colou?rs?|finish(es)?|textures?|fabrics?|textiles?|leather|bio-?based|biomaterials?|composites?|coatings?|ceramics?|veneer|recycled|mycelium|surfaces?|pigments?|dyes?|cork|bioplastics?|felt|wool|terrazzo|anodi[sz]ed|glaze)\b/i],
   ['product', /\b(launch(es|ed)?|unveil(s|ed)?|releases?|introduc(es|ed)|debuts?|collection|edition|available|pre-?order|now on sale|kickstarter|review)\b/i],
@@ -1491,36 +1484,161 @@ function parseFeedXml(text, base) {
     return { title: new DOMParser().parseFromString(txt(kid('title')), 'text/html').body.textContent.trim(), url: abs(link), date: isNaN(d) ? '' : d.toISOString().slice(0, 10), body, image: image ? abs(image) : '', tags };
   }).filter(i => i.title && /^https?:/.test(i.url));
 }
+// ---------- Standard (RSS) search, run in the browser through the helper ----------
+// 1) Work out what the brief is really about: drop filler words, keep distinctive topic words,
+//    and expand them with close variants (modular -> swappable, modules; repairable -> repair, fixable…).
+// 2) For every site: search its archive (WordPress search feed, or its search page) for those words,
+//    and read its latest posts too.
+// 3) Score each post: topic words in the title count most, rarer words count more, variants count a
+//    little less, matching several different topic words counts extra. Posts must match a real topic
+//    word, and weak matches far below the best ones are dropped. Cards are ranked best-first.
+const RSS_FILLER = new Set(('the a an and or for of to in on with from by at as is are be was were this that these those it its ' +
+  'my our we i you your want looking look find show give need some any more most less very about into than like such ' +
+  'new latest recent recently current year years month months week weeks today launched launch launches launching released release ' +
+  'best top great good cool interesting ideas idea inspiration inspiring inspired examples example ' +
+  'design designs designed designer designers product products consumer consumers range ranges type types kind kinds ' +
+  'using use used make made making based way ways approach approaches thing things stuff etc').split(' '));
+const RSS_VARIANTS = {
+  modular: ['module', 'modules', 'modularity', 'swappable', 'interchangeable', 'configurable', 'upgradeable', 'upgradable', 'reconfigurable'],
+  repairable: ['repair', 'repairs', 'repairability', 'right-to-repair', 'right to repair', 'fixable', 'serviceable', 'replaceable', 'ifixit', 'disassembly', 'disassemble'],
+  repair: ['repairable', 'repairability', 'right-to-repair', 'fixable', 'serviceable', 'replaceable', 'ifixit'],
+  electronics: ['electronic', 'gadget', 'gadgets', 'device', 'devices', 'smartphone', 'phone', 'laptop', 'headphones', 'earbuds', 'speaker', 'console', 'wearable', 'tablet'],
+  sustainable: ['sustainability', 'recycled', 'circular', 'bio-based', 'biobased', 'low-carbon', 'eco'],
+  recycled: ['recycling', 'upcycled', 'reclaimed', 'waste', 'circular'],
+  matte: ['matt', 'satin', 'soft-touch', 'velvety'],
+  translucent: ['transparent', 'frosted', 'see-through', 'clear'],
+  lighting: ['lamp', 'lamps', 'light', 'lights', 'luminaire', 'led', 'leds'],
+  appliance: ['appliances', 'kitchen', 'toaster', 'kettle', 'blender', 'vacuum', 'coffee machine'],
+  kitchen: ['appliance', 'appliances', 'cookware', 'kettle', 'toaster'],
+  furniture: ['chair', 'chairs', 'table', 'sofa', 'stool', 'shelving', 'seating'],
+  wearable: ['wearables', 'watch', 'smartwatch', 'ring', 'earbuds', 'headphones'],
+  audio: ['speaker', 'speakers', 'headphones', 'earbuds', 'sound', 'hi-fi', 'turntable'],
+  earbuds: ['earphones', 'headphones', 'in-ear', 'tws'],
+  biomimicry: ['biomimetic', 'bio-inspired', 'bionic', 'nature-inspired', 'biomimetics'],
+  lattice: ['lattices', 'gyroid', 'cellular', 'truss', 'voronoi', 'honeycomb'],
+  texture: ['textures', 'textured', 'tactile', 'surface', 'pattern'],
+  color: ['colour', 'colours', 'colors', 'palette', 'hue', 'pantone'],
+  material: ['materials', 'biomaterial', 'composite'],
+  packaging: ['package', 'packages', 'pack', 'unboxing'],
+  car: ['cars', 'automotive', 'vehicle', 'ev', 'interior', 'cockpit'],
+  automotive: ['car', 'cars', 'vehicle', 'vehicles', 'ev', 'cockpit'],
+  interior: ['interiors', 'cabin', 'cockpit'],
+  '3d': ['3d-printed', '3d printing', 'additive'],
+  ceramic: ['ceramics', 'porcelain', 'clay', 'stoneware'],
+  aluminium: ['aluminum', 'anodised', 'anodized', 'metal'],
+};
+const RSS_PHRASES = [['consumer', 'electronics'], ['small', 'appliances'], ['home', 'appliances'], ['right', 'to', 'repair'], ['3d', 'printed'], ['soft', 'touch'], ['color', 'palette'], ['colour', 'palette']];
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const stemOf = w => w.length > 6 ? w.replace(/(ability|ibility|ations?|ings?|able|ible|ness|ment|ers?|ies|es|s|ed|ly)$/, '') : w.replace(/s$/, '');
+function briefPlan(brief) {
+  const lower = String(brief).toLowerCase().replace(/colour/g, 'color');
+  const words = lower.split(/[^a-z0-9\-]+/).filter(Boolean);
+  const phrases = RSS_PHRASES.filter(p => lower.includes(p.join(' '))).map(p => p.join(' '));
+  const strong = [...new Set(words.filter(w => w.length > 2 && !RSS_FILLER.has(w)))];
+    // Keep the designer's word order, but put words we know variants for first (they're the most distinctive).
+  strong.sort((a, b) => (RSS_VARIANTS[b] || RSS_VARIANTS[stemOf(b)] ? 1 : 0) - (RSS_VARIANTS[a] || RSS_VARIANTS[stemOf(a)] ? 1 : 0));
+  const terms = strong.map(w => ({ word: w, re: new RegExp(`\\b${escRe(stemOf(w))}`, 'i'), variants: (RSS_VARIANTS[w] || RSS_VARIANTS[stemOf(w)] || []).map(v => new RegExp(`\\b${escRe(v)}\\b`, 'i')), variantWords: RSS_VARIANTS[w] || RSS_VARIANTS[stemOf(w)] || [] }));
+  const now = new Date();
+  const time = /\bthis year\b|\b(launched|released) (in )?20\d\d\b/.test(lower) ? { year: (lower.match(/20\d\d/) || [now.getFullYear()])[0] * 1 }
+    : /\bthis month\b|\blast month\b/.test(lower) ? { days: 45 } : /\b(latest|recent|recently|new)\b/.test(lower) ? { boostRecent: true } : null;
+  const queries = [];
+  if (strong.length >= 2) queries.push(strong.slice(0, 2).join(' '));
+  strong.slice(0, 3).forEach(w => queries.push(w));
+  return { terms, phrases, time, queries: [...new Set(queries)].slice(0, 4) };
+}
+function scorePost(plan, post, df, total) {
+  const title = post.title.toLowerCase(), body = `${post.body || ''} ${(post.tags || []).join(' ')}`.toLowerCase();
+  let score = 0, inTitle = 0; const matched = [];
+  for (const t of plan.terms) {
+    const rarity = 1 + Math.log((total + 1) / ((df[t.word] || 0) + 1)); // rarer words weigh more
+    let hit = 0;
+    if (t.re.test(title)) { hit = 3; inTitle++; }
+    else if (t.re.test(body)) hit = 1;
+    else {
+      const v = t.variants.findIndex(r => r.test(title));
+      if (v >= 0) { hit = 1.8; inTitle++; matched.push(t.variantWords[v]); }
+      else { const vb = t.variants.findIndex(r => r.test(body)); if (vb >= 0) { hit = 0.6; matched.push(t.variantWords[vb]); } }
+    }
+    if (hit) { score += hit * rarity; if (!matched.includes(t.word) && (t.re.test(title) || t.re.test(body))) matched.push(t.word); }
+  }
+  for (const p of plan.phrases) if (title.includes(p) || body.includes(p)) score += 2;
+  const distinct = new Set(matched).size;
+  if (distinct >= 2) score *= 1 + 0.35 * (distinct - 1); // matching several topic words is a much stronger signal
+  if (post.fromSearch) score *= 1.15;                    // the site's own search ranked it
+  if (plan.time?.boostRecent && post.date && (Date.now() - new Date(post.date)) / 864e5 < 120) score *= 1.2;
+  return { score, matched: [...new Set(matched)].slice(0, 4), inTitle };
+}
+async function fetchSiteSearch(site, q) {
+  const r = await fetch(`${helperUrl()}/search?site=${encodeURIComponent(site)}&q=${encodeURIComponent(q)}`);
+  if (!r.ok) return { kind: 'none', posts: [] };
+  if ((r.headers.get('Content-Type') || '').includes('json')) {
+    const d = await r.json();
+    return { kind: 'page', posts: (d.items || []).map(i => ({ title: String(i.title || ''), url: String(i.url || ''), date: '', body: '', image: '', tags: [], fromSearch: true })).filter(i => /^https?:/.test(i.url)) };
+  }
+  return { kind: 'feed', posts: parseFeedXml(await r.text(), r.headers.get('X-Feed-Url') || 'https://' + site).map(p => ({ ...p, fromSearch: true })) };
+}
+async function fetchSiteLatest(site) {
+  const r = await fetch(`${helperUrl()}/feed?site=${encodeURIComponent(site)}`);
+  if (!r.ok) return [];
+  return parseFeedXml(await r.text(), r.headers.get('X-Feed-Url') || 'https://' + site);
+}
 async function rssSearchLocal(query, sites) {
   const runId = makeRunId();
   state.searching = { runId, query, started: Date.now(), step: 1, local: true, done: 0, total: sites.length, error: null };
   state.view = 'search'; render();
   clearInterval(ticker); ticker = setInterval(() => { if (state.searching?.runId === runId && state.view === 'search' && !$('#layer').innerHTML) render(); }, 1000);
-  const terms = rssTerms(query), notes = [], items = [];
-  await poolRun(sites, 5, async site => {
+  const plan = briefPlan(query), notes = [], perSite = {};
+  if (!plan.terms.length) { clearInterval(ticker); state.searching.error = 'Add a few specific words to the brief (a material, product type or feature) so the search has something to look for.'; render(); return; }
+  notes.push(`Looked for: ${plan.terms.map(t => t.word + (t.variantWords.length ? ` (+${t.variantWords.slice(0, 3).join(', ')}…)` : '')).join(' · ')}${plan.time?.year ? ` · from ${plan.time.year}` : ''}`);
+  await poolRun(sites, 4, async site => {
+    const posts = [], kinds = new Set();
     try {
-      const r = await fetch(`${helperUrl()}/feed?site=${encodeURIComponent(site)}`);
-      if (!r.ok) { notes.push(`${site}: no readable RSS feed found.`); return; }
-      const feedUrl = r.headers.get('X-Feed-Url') || 'https://' + site;
-      const all = parseFeedXml(await r.text(), feedUrl);
-      const hits = all.map(it => ({ ...it, s: terms.length ? rssScore(terms, it.title, it.body + ' ' + it.tags.join(' ')) : 1 })).filter(it => it.s > 0).sort((a, b) => b.s - a.s).slice(0, 12);
-      notes.push(hits.length ? `${site}: ${hits.length} of the latest ${all.length} posts matched.` : `${site}: feed found, but none of its latest ${all.length} posts matched the brief.`);
-      for (const h of hits) {
-        const it = { id: hashNum(h.url).toString(16) + hashNum(h.title).toString(16).slice(0, 4), title: h.title, url: h.url, source: normDomain(new URL(h.url).hostname), date: h.date,
-          category: guessType(`${h.title} ${h.tags.join(' ')} ${h.body.slice(0, 400)}`), summary: h.body.length > 260 ? h.body.slice(0, 257).replace(/\s+\S*$/, '') + '…' : h.body,
-          tags: h.tags, image: safeUrl(h.image), origin: 'rss' };
-        it.lenses = tagLenses(it);
-        items.push(it);
-      }
-    } catch (e) { notes.push(`${site}: ${e.message}`); }
-    finally { if (state.searching?.runId === runId) state.searching.done++; }
+      const searches = await Promise.all(plan.queries.map(q => fetchSiteSearch(site, q).catch(() => ({ kind: 'none', posts: [] }))));
+      searches.forEach(s => { if (s.kind !== 'none') kinds.add(s.kind); posts.push(...s.posts); });
+      posts.push(...await fetchSiteLatest(site).catch(() => []));
+    } catch {}
+    perSite[site] = { posts, kinds };
+    if (state.searching?.runId === runId) state.searching.done++;
   });
   clearInterval(ticker);
   if (state.searching?.runId !== runId) return;
-  const seen = new Set();
-  const unique = items.filter(i => { const k = i.url.replace(/[?#].*$/, '').replace(/\/$/, ''); if (seen.has(k)) return false; seen.add(k); return true; });
-  if (!unique.length && notes.every(n => /no readable|failed|error/i.test(n))) { state.searching.error = 'None of the selected sites returned a readable feed. Try more sites, or an AI search.'; render(); return; }
-  const run = { id: runId, query, sites, createdAt: new Date().toISOString(), status: 'ok', mode: 'rss', notes, items: unique };
+  // De-duplicate across queries/feeds, keeping the richest copy of each post.
+  const byUrl = new Map();
+  for (const [site, { posts }] of Object.entries(perSite)) for (const p of posts) {
+    const k = p.url.replace(/[?#].*$/, '').replace(/\/$/, '');
+    const prev = byUrl.get(k);
+    if (!prev) byUrl.set(k, { ...p, site });
+    else byUrl.set(k, { ...prev, body: prev.body || p.body, date: prev.date || p.date, image: prev.image || p.image, tags: prev.tags?.length ? prev.tags : p.tags, fromSearch: prev.fromSearch || p.fromSearch });
+  }
+  let all = [...byUrl.values()];
+  if (plan.time?.year) all = all.filter(p => !p.date || +p.date.slice(0, 4) === plan.time.year);
+  if (plan.time?.days) all = all.filter(p => !p.date || (Date.now() - new Date(p.date)) / 864e5 <= plan.time.days);
+  const df = {}; for (const t of plan.terms) df[t.word] = all.filter(p => t.re.test(`${p.title} ${p.body}`)).length;
+  const scored = all.map(p => ({ p, ...scorePost(plan, p, df, all.length) }))
+    .filter(x => x.matched.length && (x.inTitle || x.matched.length >= 2 || x.score >= 3)) // must be about a real topic word
+    .sort((a, b) => b.score - a.score);
+  const best = scored[0]?.score || 0;
+  const kept = scored.filter(x => x.score >= Math.min(best * 0.3, 6)); // a solid match is kept even next to a standout one
+  const capPerSite = {}; const final = [];
+  for (const x of kept) { const n = capPerSite[x.p.site] = (capPerSite[x.p.site] || 0) + 1; if (n <= 10 && final.length < 60) final.push(x); }
+  for (const site of sites) {
+    const s = perSite[site] || { posts: [], kinds: new Set() };
+    const found = final.filter(x => x.p.site === site).length;
+    const how = s.kinds.has('feed') ? 'archive search' : s.kinds.has('page') ? 'archive search (search page)' : s.posts.length ? 'latest posts only' : 'no readable feed or search';
+    notes.push(`${site}: ${found} match${found === 1 ? '' : 'es'} · ${how}`);
+  }
+  const dropped = scored.length - final.length;
+  if (dropped > 0) notes.push(`${dropped} weaker match${dropped === 1 ? ' was' : 'es were'} left out.`);
+  if (!final.length) { state.searching.error = byUrl.size ? `Nothing on these sites matched “${plan.terms.slice(0, 3).map(t => t.word).join(', ')}” closely enough. Try broader words, more sites, or an AI search.` : 'None of the selected sites returned a readable feed. Try more sites, or an AI search.'; render(); return; }
+  const items = final.map(({ p, matched, score }) => {
+    let host = ''; try { host = normDomain(new URL(p.url).hostname); } catch {}
+    const it = { id: hashNum(p.url).toString(16) + hashNum(p.title).toString(16).slice(0, 4), title: p.title, url: p.url, source: host, date: p.date,
+      category: guessType(`${p.title} ${(p.tags || []).join(' ')} ${(p.body || '').slice(0, 400)}`), summary: (p.body || '').length > 260 ? p.body.slice(0, 257).replace(/\s+\S*$/, '') + '…' : (p.body || ''),
+      tags: p.tags || [], image: safeUrl(p.image), origin: 'rss', match: matched, relevance: Math.round(score * 10) / 10 };
+    it.lenses = tagLenses(it);
+    return it;
+  });
+  const run = { id: runId, query, sites, createdAt: new Date().toISOString(), status: 'ok', mode: 'rss', notes, items };
   await saveRunLocal(run);
   state.searching = null;
   await openRun(run);
@@ -1703,7 +1821,7 @@ function buildBar() {
     : !state.brief.trim() ? 'Describe what you\'re looking for above.'
     : !n ? 'Pick at least one website.'
     : state.mode === 'ai' ? `${esc(PROVIDERS[state.provider]?.name)} searches ${n} sites with your key${connected() ? '' : '; the board saves in this browser'}.`
-    : helperOn() ? `Free. Reads each site's latest posts; usually under a minute.`
+    : helperOn() ? `Free. Searches each site's archive for your brief; usually under a minute.`
     : `Runs as a GitHub Action in your data repo; usually 2–5 minutes.`;
   return `<div class="buildbar" role="region" aria-label="Build board">
     <div class="bb-count"><b>${n}</b><span>of ${sites.length} sites</span></div>
@@ -1719,10 +1837,10 @@ function viewProgress() {
   return `<div class="progress"><div class="grid"><div class="cell">
     <span class="label">Searching · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
     <h2>${esc(s.query)}</h2>
-    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : s.local ? 'Reading each site\'s latest posts. This usually takes under a minute; photos are added after the board opens.' : 'You can leave this page; results are saved to your GitHub repo and appear under Your boards.'}</p>
+    <p>${s.ai ? 'AI searches run in this tab, so keep it open until they finish (usually 1–3 minutes per batch of 8 sites).' : s.local ? 'Searching each site\'s archive and latest posts for your brief. This usually takes under a minute; photos are added after the board opens.' : 'You can leave this page; results are saved to your GitHub repo and appear under Your boards.'}</p>
     </div><div class="cell"><div class="steps">
       ${s.ai ? `${step(1, `${PROVIDERS[state.provider]?.name || 'AI'} is searching the sites — batch ${Math.min(s.done + 1, s.total)} of ${s.total}`)}
-      ${connected() ? step(2, 'Saving results to GitHub') : ''}` : s.local ? step(1, `Reading feeds — ${Math.min(s.done, s.total)} of ${s.total} sites`) : `${step(1, 'Starting the search on GitHub')}
+      ${connected() ? step(2, 'Saving results to GitHub') : ''}` : s.local ? step(1, `Searching sites — ${Math.min(s.done, s.total)} of ${s.total}`) : `${step(1, 'Starting the search on GitHub')}
       ${step(2, 'Searching the websites and collecting images')}
       ${step(3, 'Saving results')}`}
     </div></div><div class="cell">
@@ -1795,6 +1913,7 @@ function cardHtml(i) {
     <div class="thumb">${thumbHtml(i)}<button class="tick" data-tick="${esc(i.id)}" title="Select for dashboard"></button></div>
     <div class="body"><div class="src"><span>${esc(i.source)}</span>${i.date ? `<span>· ${fmtDate(i.date)}</span>` : ''}</div>
     <div class="t">${esc(i.title)}</div>
+    ${i.match?.length ? `<div class="matched" title="Why this card matched your brief">matched: ${i.match.map(esc).join(', ')}</div>` : ''}
     ${lensesOf(i).length ? `<div class="lenses">${lensChips(i, 2)}</div>` : ''}</div>
   </article>`;
 }
@@ -1938,7 +2057,7 @@ function modeGate() {
       <button class="mode-card ${cur === 'rss' ? 'on' : ''}" data-pick="rss">
         <span class="go-arrow"></span><span class="emb ph s1" style="--c:var(--coral)"><span></span><span></span><i></i><i></i><i></i></span>
         <span class="sub">no key needed</span><b>Standard (RSS)</b>
-        <ul><li>Reads each site's RSS feed and keeps posts that match your brief</li><li>Latest posts only; best on English-language sites</li><li>Free, and works right away</li></ul>
+        <ul><li>Searches each site's archive and latest posts for your brief</li><li>Matches on your key words; best on English-language sites</li><li>Free, and works right away</li></ul>
       </button>
       <button class="mode-card ${cur === 'claude' ? 'on' : ''}" data-pick="claude">
         <span class="go-arrow"></span><span class="emb ph s0" style="--c:var(--coral)"><span></span><span></span><i></i><i></i><i></i></span>

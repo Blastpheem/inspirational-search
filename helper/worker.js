@@ -198,21 +198,47 @@ async function search(url, env) {
   if (!/^[a-z0-9.-]+\.[a-z]{2,}(\/[\w\-./%]*)?$/i.test(site) && env.ALLOW_LOCAL !== '1') throw fail('bad site');
   const scheme = env.ALLOW_LOCAL === '1' && /^[\d.]+:\d+/.test(site) ? 'http://' : 'https://';
   const hosts = site.startsWith('www.') || /^[\d.]+:/.test(site) ? [site] : ['www.' + site, site];
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  // 1) WordPress search feed — only used when the site really ran the search.
   for (const h of hosts) {
     for (const path of [`/?s=${encodeURIComponent(q)}&feed=rss2`, `/feed/?s=${encodeURIComponent(q)}`]) {
       try {
-        const { res, url: final } = await get(publicUrl(scheme + h.replace(/\/$/, '') + path, env), env, 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5');
+        const { res, url: final } = await get(publicUrl(scheme + h + path, env), env, 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5');
         if (!res.ok) continue;
         const bytes = await readCapped(res, MAX_FEED);
-        const text = new TextDecoder().decode(bytes);
-        if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(text.slice(0, 2000))) continue;
-        const title = (text.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
-        const honoured = /search|results|recherche|suche|検索|搜索/i.test(title) || title.toLowerCase().includes(q.toLowerCase().split(/\s+/)[0]);
-        return new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Feed-Url': final.href, 'X-Search': honoured ? 'yes' : 'unconfirmed', 'Access-Control-Expose-Headers': 'X-Feed-Url, X-Search' } });
+        const text = new TextDecoder().decode(bytes.slice(0, 4000));
+        if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(text)) continue;
+        const title = ((text.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').toLowerCase();
+        if (!/search|results|searched|recherche|suche|検索|搜索/.test(title) && !words.some(w => title.includes(w))) break; // plain feed: search ignored
+        return new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Feed-Url': final.href, 'X-Search': 'feed', 'Access-Control-Expose-Headers': 'X-Feed-Url, X-Search' } });
       } catch {}
     }
   }
-  return json({ error: 'no searchable feed' }, 404, {});
+  // 2) The site's normal search page (?s=): pick out article links.
+  for (const h of hosts) {
+    try {
+      const { res, url: final } = await get(publicUrl(`${scheme}${h}/?s=${encodeURIComponent(q)}`, env), env, 'text/html');
+      if (!res.ok || !/html/i.test(res.headers.get('Content-Type') || '')) continue;
+      const items = []; let cur = null, depth = 0;
+      const skip = /\/(tag|tags|category|categories|author|page|search|feed|wp-|login|account|subscribe|newsletter|shop|about|contact|privacy|terms)(\/|$|\?)|[?&](s|p|page)=|#/i;
+      const add = (href, text) => {
+        text = text.replace(/\s+/g, ' ').trim();
+        if (!href || text.length < 18 || text.length > 220) return;
+        let u; try { u = new URL(href, final); } catch { return; }
+        if (u.hostname.replace(/^www\./, '') !== final.hostname.replace(/^www\./, '') || skip.test(u.pathname + u.search) || u.pathname.length < 8) return;
+        if (!items.some(i => i.url === u.href)) items.push({ title: text, url: u.href });
+      };
+      const rw = new HTMLRewriter()
+        .on('article a[href], h2 a[href], h3 a[href], .post-title a[href], .entry-title a[href]', {
+          element(e) { cur = { href: e.getAttribute('href'), text: '' }; depth++; e.onEndTag(() => { if (cur) add(cur.href, cur.text); cur = null; depth--; }); },
+          text(t) { if (cur && cur.text.length < 400) cur.text += t.text; },
+        });
+      const body = await readCapped(res, 6_000_000).catch(() => null);
+      if (body) await rw.transform(new Response(body.slice(0, 1_500_000), { headers: { 'Content-Type': 'text/html' } })).arrayBuffer();
+      if (items.length >= 3) return json({ mode: 'page', url: final.href, items: items.slice(0, 40) }, 200, { 'X-Search': 'page', 'Access-Control-Expose-Headers': 'X-Search' });
+    } catch {}
+  }
+  return json({ error: 'site search not available' }, 404, {});
 }
 
 // ---------- /img: pass an image through (only images, size-capped) ----------
